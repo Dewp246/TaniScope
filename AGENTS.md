@@ -9,7 +9,7 @@ File ini adalah instruksi wajib bagi setiap AI coding assistant yang bekerja di 
   - Backend: **Laravel Rust** (`laravel/rust-framework`, Tokio + Axum)
   - Bridge: **Inertia.js** (tanpa REST API/CORS terpisah)
   - Frontend: **React + Vite + Tailwind CSS**
-  - WebGIS: **Leaflet.js + `leaflet-draw` + `Turf.js`** (basemap Esri World Imagery)
+  - WebGIS: **Leaflet.js (`preferCanvas`) + `leaflet-draw` + `@turf/area` & `@turf/centroid`** (basemap Esri World Imagery + toggle OSM Ringan)
   - Chart: **Recharts**
   - Database: **Supabase PostgreSQL**
   - Cuaca: **Open-Meteo API** (di-cache di tabel `weather_cache`)
@@ -17,7 +17,7 @@ File ini adalah instruksi wajib bagi setiap AI coding assistant yang bekerja di 
 
 ## 2. Referensi Wajib Sebelum Mengubah Kode
 Selalu baca dokumen terkait sebelum mengimplementasikan fitur:
-- [docs/PRD.md](./docs/PRD.md) — Ruang lingkup fitur (`F-01` s.d. `F-08`), sitemap 5 halaman, timeline.
+- [docs/PRD.md](./docs/PRD.md) — Ruang lingkup fitur (`F-01` s.d. `F-08`), quick-win MVP, sitemap 5 halaman, timeline.
 - [docs/ERD.md](./docs/ERD.md) — Skema 5 tabel PostgreSQL, relasi, constraint, dan contoh `JSONB`.
 - [docs/BUSINESS.md](./docs/BUSINESS.md) — Rumus bisnis, ambang cuaca Open-Meteo, matriks mitigasi scouting, aturan HET, & RBAC.
 - [docs/API_CONTRACT.md](./docs/API_CONTRACT.md) — Daftar route, TypeScript interfaces, kontrak Inertia props, dan `<TaniMap />`.
@@ -72,3 +72,9 @@ Gunakan palet resmi TaniScope:
 - **Jangan** menjalankan `cargo build --release` langsung di Intel NUC ber-HDD; build Docker image dilakukan di laptop dev lalu dijalankan di ZimaOS.
 - Jangan menambah dependency `npm` atau `cargo` tanpa alasan jelas — tim mengunci dependency utama di Hari ke-1 untuk menghindari konflik `package-lock.json` / `Cargo.lock`.
 - Jangan push langsung ke branch `main`; integrasi harian dilakukan di branch `dev`.
+
+### G. Optimasi Perangkat Petani (*Low-End Device & Low-Bandwidth*)
+- **Bundle & Dependency Ramping:** Gunakan paket modular `@turf/area` + `@turf/centroid` (jangan import `@turf/turf` utuh). Konfigurasikan *route-based code splitting* & `manualChunks` di Vite agar `leaflet` hanya dimuat di `/` & `/map`, dan `recharts` hanya di `/dashboard`.
+- **Export Laporan Ringan (`F-07`):** Gunakan **Export CSV + `@media print`** browser; **jangan** memasang library PDF berat (`jsPDF`, `html2canvas`).
+- **Payload & Peta Efisien:** Muat data cuaca secara *on-demand* lewat `GET /fields/{id}/weather` saat poligon diklik, bulatkan koordinat GeoJSON 5 desimal (±1 m), aktifkan `preferCanvas: true` di Leaflet, dan sediakan toggle *Satelit Esri ↔ OSM Ringan* serta tombol GPS *Lokasi Saya*.
+- **Kompresi & PWA Ringan:** Aktifkan kompresi HTTP (`gzip`/`brotli`) dan cache header jangka panjang untuk aset `public/build/*` di backend Rust, serta sediakan `manifest.json` untuk *Add to Home Screen* (tanpa Service Worker offline-first yang rumit).

@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+@import 'leaflet-draw/dist/leaflet.draw.css';
+
+@source '../js';
+
+@source not '../../src';
+@source not '../../storage';
+@source not '../../target';
+
+@theme {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+
+    /* TaniScope Official Color Palette */
+    --color-ivory: #f5efe3;
+    --color-olive: #5c6f2b;
+    --color-harvest: #de802b;
+    --color-sand: #d8c9a8;
+    --color-charcoal: #232b14;
+    --color-muted-olive: #5e6452;
+    --color-terracotta: #c94a38;
+}
+
+@layer base {
+    body {
+        background-color: var(--color-ivory);
+        color: var(--color-charcoal);
+    }
+}

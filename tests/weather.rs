@@ -214,3 +214,77 @@ async fn weather_endpoint_enforces_auth_and_ownership(app: Application) -> larav
 
     Ok(())
 }
+
+#[laravel::test]
+async fn concurrent_weather_fetches_for_uncached_field_do_not_500(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+    let _http = client::fake().with(
+        "api.open-meteo.com/*",
+        sample_open_meteo_response([5.0; 7], [31.0; 7], [18.0; 7]),
+    );
+
+    let url = format!("/fields/{}/weather", field.id);
+    let (res_a, res_b) = tokio::join!(
+        app.get(&url)
+            .acting_as(&petani)
+            .header("Accept", "application/json"),
+        app.get(&url)
+            .acting_as(&petani)
+            .header("Accept", "application/json"),
+    );
+
+    res_a.assert_ok();
+    res_b.assert_ok();
+    app.assert_database_count("weather_cache", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn weather_warnings_preserve_day_alignment_on_nulls_and_reject_incomplete_daily_payload(
+    app: Application,
+) -> laravel::Result<()> {
+    let with_null_gap = json!({
+        "daily": {
+            "time": ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"],
+            "precipitation_sum": [0.0, 0.0, 0.0, null, 0.0, 0.0, 10.0],
+            "temperature_2m_max": [36.0, 36.0, 36.0, 36.0, 36.0, 36.0, 31.0],
+            "temperature_2m_min": [24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0],
+            "wind_gusts_10m_max": [18.0, 18.0, 18.0, 18.0, 18.0, 18.0, 18.0]
+        }
+    });
+    assert!(
+        !evaluate_weather_warnings(&with_null_gap).0,
+        "a null day must break consecutive dry-hot streak"
+    );
+
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+    let _http = client::fake().with(
+        "api.open-meteo.com/*",
+        json!({
+            "daily": {
+                "time": ["2026-12-25"]
+            }
+        }),
+    );
+
+    let response = app
+        .get(format!("/fields/{}/weather", field.id))
+        .acting_as(&petani)
+        .header("Accept", "application/json")
+        .await;
+    response.assert_ok();
+    let body: serde_json::Value = response.json();
+    assert_eq!(
+        body["payload_json"]["daily"]["precipitation_sum"]
+            .as_array()
+            .map(Vec::len),
+        Some(7)
+    );
+
+    Ok(())
+}

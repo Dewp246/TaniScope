@@ -162,3 +162,52 @@ async fn end_to_end_demo_role_switch_flow(app: Application) -> laravel::Result<(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn invalid_enum_values_in_database_data_json_fall_back_to_builtin_dataset(
+    _app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let temp_dir = std::env::temp_dir().join(format!("taniscope-seed-enum-{}", admin.id));
+    std::fs::create_dir_all(&temp_dir)?;
+    std::fs::write(
+        temp_dir.join("fields.json"),
+        json!([{
+            "name": "Blok Typo",
+            "region": "Indramayu",
+            "commodity": "padi",
+            "planting_date": "2026-10-15",
+            "estimated_harvest_date": "2027-01-20",
+            "area_ha": 1.5,
+            "estimated_yield_ton": 8.0,
+            "farmer_price_per_kg": 6800,
+            "geojson": {
+                "type": "Polygon",
+                "coordinates": [[[108.32, -6.32], [108.33, -6.32], [108.33, -6.33], [108.32, -6.32]]]
+            },
+            "centroid_lat": -6.325,
+            "centroid_lng": 108.325
+        }])
+        .to_string(),
+    )?;
+    std::fs::write(
+        temp_dir.join("market_prices.json"),
+        json!([{
+            "commodity": "Padi",
+            "region": "Indramayu",
+            "avg_farmer_price": 6800,
+            "market_price": 12000,
+            "het_price": 12500,
+            "stock_status": "langka"
+        }])
+        .to_string(),
+    )?;
+
+    let summary = seed_sample_dataset_from_dir(&admin, &temp_dir).await?;
+    let _ = std::fs::remove_dir_all(&temp_dir);
+
+    assert_eq!(summary.fields_created, 12);
+    assert_eq!(summary.market_prices_created, 8);
+
+    Ok(())
+}

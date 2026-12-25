@@ -14,11 +14,23 @@ impl inertia::Middleware for HandleInertiaRequests {
             .map(|user| user.to_user_info());
 
         let (success, error, status) = match request.session() {
-            Ok(session) => (
-                session.get::<String>("success"),
-                session.get::<String>("error"),
-                session.get::<String>("status"),
-            ),
+            Ok(session) => {
+                let flash_data = session.get::<serde_json::Value>("inertia.flash_data");
+                let flash_success = flash_data
+                    .as_ref()
+                    .and_then(|data| data.get("success"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .or_else(|| session.get::<String>("success"));
+                let flash_error = flash_data
+                    .as_ref()
+                    .and_then(|data| data.get("error"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .or_else(|| session.get::<String>("error"));
+
+                (flash_success, flash_error, session.get::<String>("status"))
+            }
             Err(_) => (None, None, None),
         };
 

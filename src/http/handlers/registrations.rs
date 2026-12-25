@@ -1,4 +1,5 @@
 use laravel::auth::Auth;
+use laravel::hash::Password;
 use laravel::inertia::{self, props};
 use laravel::model::create;
 use laravel::prelude::*;
@@ -10,12 +11,13 @@ use crate::models::User;
 pub struct RegisterInput {
     #[validate(required, max_length(150))]
     pub name: String,
+    #[transform(lowercase)]
     #[validate(required, email, max_length(150), unique(User::email))]
     pub email: String,
     #[validate(required, min_length(8))]
-    pub password: String,
+    pub password: Password,
     #[validate(same(password))]
-    pub password_confirmation: Option<String>,
+    pub password_confirmation: Option<Password>,
     #[validate(max_length(150))]
     pub region: Option<String>,
 }
@@ -42,7 +44,7 @@ pub async fn store(
     let user = create!(User {
         name: form.name,
         email: form.email,
-        password: form.password,
+        password: &form.password,
         role: "petani",
         region: region,
     })

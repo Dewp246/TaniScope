@@ -16,9 +16,8 @@ pub struct StoreScoutingReport {
     pub issue_type: String,
     #[validate(required, one_of(["rendah", "sedang", "tinggi"]))]
     pub severity: String,
-    #[serde(default)]
     #[validate(max_length(2000))]
-    pub notes: String,
+    pub notes: Option<String>,
 }
 
 pub async fn store(
@@ -35,7 +34,7 @@ pub async fn store(
         lng: round_5(form.lng),
         issue_type: form.issue_type,
         severity: form.severity,
-        notes: form.notes,
+        notes: form.notes.unwrap_or_default(),
         recommendation: recommendation,
         status: "open",
     })

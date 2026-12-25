@@ -1,5 +1,5 @@
 use laravel::http::client;
-use laravel::model::{create, update};
+use laravel::model::row;
 use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use tracing::warn;
@@ -18,14 +18,17 @@ pub fn evaluate_weather_warnings(payload: &Value) -> (bool, Option<String>) {
 
     let mut messages: Vec<&'static str> = Vec::new();
 
-    if precip.iter().any(|&mm| mm > 50.0) {
+    if precip.iter().flatten().any(|&mm| mm > 50.0) {
         messages.push("Potensi hujan lebat (>50 mm/hari) — periksa drainase dan pematang sawah.");
     }
 
     let mut consecutive_dry_hot = 0usize;
     let mut has_drought_risk = false;
     for (rain, temp) in precip.iter().zip(temp_max.iter()) {
-        if *rain < 1.0 && *temp > 35.0 {
+        if let (Some(rain), Some(temp)) = (*rain, *temp)
+            && rain < 1.0
+            && temp > 35.0
+        {
             consecutive_dry_hot += 1;
             if consecutive_dry_hot >= 5 {
                 has_drought_risk = true;
@@ -39,7 +42,7 @@ pub fn evaluate_weather_warnings(payload: &Value) -> (bool, Option<String>) {
         messages.push("Potensi kering & suhu tinggi (>35°C) — jadwalkan irigasi bertahap.");
     }
 
-    if wind_max.iter().any(|&kmh| kmh > 40.0) {
+    if wind_max.iter().flatten().any(|&kmh| kmh > 40.0) {
         messages.push("Potensi angin kencang (>40 km/jam) — waspadai tanaman rebah.");
     }
 
@@ -144,8 +147,7 @@ pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCac
     if let Some(payload) = parsed_payload {
         let (has_warning, warning_message) = evaluate_weather_warnings(&payload);
         let saved =
-            upsert_weather_cache(field.id, existing, payload, has_warning, warning_message, now)
-                .await?;
+            upsert_weather_cache(field.id, payload, has_warning, warning_message, now).await?;
         crate::actions::scouting::recalculate_field_status(field.id).await?;
         return Ok(saved);
     }
@@ -155,53 +157,66 @@ pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCac
     }
 
     let fallback = fallback_weather_payload(field.centroid_lat, field.centroid_lng);
-    upsert_weather_cache(field.id, None, fallback, false, None, now).await
+    upsert_weather_cache(field.id, fallback, false, None, now).await
 }
 
 async fn upsert_weather_cache(
     field_id: u64,
-    existing: Option<WeatherCache>,
     payload_json: Value,
     has_warning: bool,
     warning_message: Option<String>,
     fetched_at: laravel::time::Timestamp,
 ) -> laravel::Result<WeatherCache> {
-    match existing {
-        Some(mut cache) => {
-            update!(cache {
-                payload_json: payload_json,
-                has_warning: has_warning,
-                warning_message: warning_message,
-                fetched_at: fetched_at,
-            })
-            .await?;
-            Ok(cache)
-        }
-        None => {
-            let created = create!(WeatherCache {
-                field_id: field_id,
-                payload_json: payload_json,
-                has_warning: has_warning,
-                warning_message: warning_message,
-                fetched_at: fetched_at,
-            })
-            .await?;
-            Ok(created)
-        }
-    }
+    let rows = row!([WeatherCache {
+        field_id: field_id,
+        payload_json: payload_json,
+        has_warning: has_warning,
+        warning_message: warning_message,
+        fetched_at: fetched_at,
+    }]);
+
+    WeatherCache::upsert(
+        rows,
+        [WeatherCache::field_id],
+        (
+            WeatherCache::payload_json,
+            WeatherCache::has_warning,
+            WeatherCache::warning_message,
+            WeatherCache::fetched_at,
+        ),
+    )
+    .await?;
+
+    WeatherCache::query()
+        .filter(WeatherCache::field_id.eq(field_id))
+        .first_or_fail()
+        .await
 }
 
 fn is_valid_daily_payload(payload: &Value) -> bool {
-    payload
-        .get("daily")
-        .and_then(|daily| daily.get("time"))
-        .and_then(Value::as_array)
-        .is_some_and(|days| !days.is_empty())
+    let Some(daily) = payload.get("daily").and_then(Value::as_object) else {
+        return false;
+    };
+
+    [
+        "time",
+        "temperature_2m_max",
+        "temperature_2m_min",
+        "precipitation_sum",
+        "wind_gusts_10m_max",
+    ]
+    .iter()
+    .all(|key| {
+        daily
+            .get(*key)
+            .and_then(Value::as_array)
+            .is_some_and(|items| !items.is_empty())
+    })
 }
 
-fn f64_series(value: Option<&Value>) -> Vec<f64> {
+fn f64_series(value: Option<&Value>) -> Vec<Option<f64>> {
     value
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_f64).collect())
+        .map(|items| items.iter().map(Value::as_f64).collect())
         .unwrap_or_default()
 }

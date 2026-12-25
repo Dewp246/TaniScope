@@ -192,3 +192,31 @@ async fn scouting_routes_enforce_rbac(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn creating_scouting_report_with_blank_notes_succeeds(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "rendah",
+            "notes": ""
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let report = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(report.notes, "");
+
+    Ok(())
+}

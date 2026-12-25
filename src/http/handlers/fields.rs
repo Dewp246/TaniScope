@@ -22,12 +22,10 @@ pub struct StoreField {
     pub estimated_harvest_date: Date,
     #[validate(required)]
     pub area_ha: f64,
-    #[serde(default)]
     #[validate(min_value(0))]
-    pub estimated_yield_ton: f64,
-    #[serde(default)]
+    pub estimated_yield_ton: Option<f64>,
     #[validate(min_value(0))]
-    pub farmer_price_per_kg: i32,
+    pub farmer_price_per_kg: Option<i32>,
     #[validate(required)]
     pub geojson: serde_json::Value,
     #[validate(required, min_value(-90), max_value(90))]
@@ -85,8 +83,8 @@ pub async fn store(
         planting_date: form.planting_date,
         estimated_harvest_date: form.estimated_harvest_date,
         area_ha: form.area_ha,
-        estimated_yield_ton: form.estimated_yield_ton,
-        farmer_price_per_kg: form.farmer_price_per_kg,
+        estimated_yield_ton: form.estimated_yield_ton.unwrap_or(0.0),
+        farmer_price_per_kg: form.farmer_price_per_kg.unwrap_or(0),
         status: "sehat",
         geojson: geojson,
         centroid_lat: round_5(form.centroid_lat),
@@ -199,6 +197,10 @@ pub async fn update(
             .filter(WeatherCache::field_id.eq(field.id))
             .delete()
             .await?;
+
+        if form.status.is_missing() {
+            crate::actions::scouting::recalculate_field_status(field.id).await?;
+        }
     }
 
     inertia::flash("success", "Data lahan berhasil diperbarui.")?;

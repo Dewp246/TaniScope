@@ -54,6 +54,39 @@ struct SeedMarketPriceRow {
     stock_status: String,
 }
 
+impl SeedFieldRow {
+    fn is_valid(&self) -> bool {
+        let name = self.name.trim();
+        let region = self.region.trim();
+        !name.is_empty()
+            && name.chars().count() <= 150
+            && !region.is_empty()
+            && region.chars().count() <= 150
+            && matches!(
+                self.commodity.as_str(),
+                "Padi" | "Jagung" | "Cabai" | "Bawang Merah"
+            )
+            && self.area_ha.is_finite()
+            && self.centroid_lat.is_finite()
+            && (-90.0..=90.0).contains(&self.centroid_lat)
+            && self.centroid_lng.is_finite()
+            && (-180.0..=180.0).contains(&self.centroid_lng)
+    }
+}
+
+impl SeedMarketPriceRow {
+    fn is_valid(&self) -> bool {
+        let region = self.region.trim();
+        !region.is_empty()
+            && region.chars().count() <= 150
+            && matches!(
+                self.commodity.as_str(),
+                "Padi" | "Jagung" | "Cabai" | "Bawang Merah"
+            )
+            && matches!(self.stock_status.as_str(), "surplus" | "aman" | "defisit")
+    }
+}
+
 pub async fn seed_demo_users() -> laravel::Result<DemoUsers> {
     let config = laravel::config().section::<TaniscopeConfig>().clone();
 
@@ -102,12 +135,14 @@ pub async fn seed_sample_dataset_from_dir(
     let users = seed_demo_users().await?;
     let mut summary = SeedSummary::default();
 
-    let field_rows = load_json_or_fallback::<SeedFieldRow, _>(
+    let field_rows = load_json_or_fallback::<SeedFieldRow, _, _>(
         &data_dir.join("fields.json"),
+        SeedFieldRow::is_valid,
         builtin_sample_fields,
     );
-    let price_rows = load_json_or_fallback::<SeedMarketPriceRow, _>(
+    let price_rows = load_json_or_fallback::<SeedMarketPriceRow, _, _>(
         &data_dir.join("market_prices.json"),
+        SeedMarketPriceRow::is_valid,
         builtin_sample_market_prices,
     );
 
@@ -325,9 +360,10 @@ async fn find_or_create_user(
     Ok(user)
 }
 
-fn load_json_or_fallback<T, F>(path: &Path, fallback: F) -> Vec<T>
+fn load_json_or_fallback<T, V, F>(path: &Path, is_valid: V, fallback: F) -> Vec<T>
 where
     T: for<'de> Deserialize<'de>,
+    V: Fn(&T) -> bool,
     F: FnOnce() -> Vec<T>,
 {
     if !path.exists() {
@@ -337,9 +373,13 @@ where
     match std::fs::read_to_string(path) {
         Ok(content) if !content.trim().is_empty() => match serde_json::from_str::<Vec<T>>(&content)
         {
-            Ok(rows) if !rows.is_empty() => rows,
-            Ok(_) => {
+            Ok(rows) if !rows.is_empty() && rows.iter().all(is_valid) => rows,
+            Ok(rows) if rows.is_empty() => {
                 warn!(path = %path.display(), "Seed JSON file is empty; using built-in dataset");
+                fallback()
+            }
+            Ok(_) => {
+                warn!(path = %path.display(), "Seed JSON file contains invalid enum or length values; using built-in dataset");
                 fallback()
             }
             Err(error) => {

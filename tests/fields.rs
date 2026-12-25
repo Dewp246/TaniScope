@@ -254,3 +254,110 @@ async fn field_update_and_delete_enforce_ownership_and_admin_status_override(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn flash_success_is_delivered_in_props_flash_after_redirect(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+
+    let post_resp = app
+        .post("/fields")
+        .acting_as(&petani)
+        .json(json!({
+            "name": "Blok Flash Test",
+            "region": "Indramayu",
+            "commodity": "Padi",
+            "planting_date": "2026-10-15",
+            "estimated_harvest_date": "2027-01-20",
+            "area_ha": 1.5,
+            "estimated_yield_ton": 8.25,
+            "farmer_price_per_kg": 6800,
+            "geojson": valid_polygon(0.0),
+            "centroid_lat": -6.3274,
+            "centroid_lng": 108.3215
+        }))
+        .await;
+    post_resp.assert_redirect_to("/map");
+
+    let map_page = app
+        .get("/map")
+        .acting_as(&petani)
+        .with_cookies_from(&post_resp)
+        .await
+        .assert_ok()
+        .assert_inertia();
+
+    map_page
+        .equals("flash.success", "Lahan baru berhasil disimpan.")
+        .flash("success", "Lahan baru berhasil disimpan.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_field_with_blank_optional_yield_and_price_succeeds(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+
+    app.post("/fields")
+        .acting_as(&petani)
+        .json(json!({
+            "name": "Blok Tanpa Harga",
+            "region": "Indramayu",
+            "commodity": "Padi",
+            "planting_date": "2026-10-15",
+            "estimated_harvest_date": "2027-01-20",
+            "area_ha": 1.5,
+            "estimated_yield_ton": "",
+            "farmer_price_per_kg": "",
+            "geojson": valid_polygon(0.0),
+            "centroid_lat": -6.3274,
+            "centroid_lng": 108.3215
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let saved = Field::query()
+        .filter(Field::name.eq("Blok Tanpa Harga"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(saved.estimated_yield_ton, 0.0);
+    assert_eq!(saved.farmer_price_per_kg, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn moving_field_centroid_recalculates_status_after_clearing_weather_cache(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = laravel::model::create!(Field::factory() {
+        user: &petani,
+        status: "waspada",
+    })
+    .await?;
+    let weather = laravel::model::create!(WeatherCache::factory() {
+        field: &field,
+        has_warning: true,
+        warning_message: Some("Potensi hujan lebat (>50 mm/hari).".to_string()),
+    })
+    .await?;
+
+    app.put(format!("/fields/{}", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "geojson": valid_polygon(0.15),
+            "centroid_lat": -6.45,
+            "centroid_lng": 108.45
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    app.assert_model_missing(&weather).await;
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "sehat");
+
+    Ok(())
+}

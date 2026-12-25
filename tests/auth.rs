@@ -144,3 +144,28 @@ async fn static_build_assets_receive_immutable_cache_headers(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn registration_and_login_normalize_uppercase_emails(app: Application) -> laravel::Result<()> {
+    app.post("/register")
+        .form([
+            ("name", "Budi Mobile"),
+            ("email", "Budi.Mobile@TaniScope.ID"),
+            ("password", "secret123"),
+        ])
+        .await
+        .assert_redirect_to("/map");
+
+    let saved = User::query()
+        .filter(User::email.eq("budi.mobile@taniscope.id"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(saved.email, "budi.mobile@taniscope.id");
+
+    app.post("/login")
+        .form([("email", "BUDI.MOBILE@TANISCOPE.ID"), ("password", "secret123")])
+        .await
+        .assert_redirect_to("/map");
+
+    Ok(())
+}

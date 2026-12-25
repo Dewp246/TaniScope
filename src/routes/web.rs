@@ -1,10 +1,10 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::handlers::{demo_sessions, registrations, sessions, welcome};
+use crate::http::handlers::{demo_sessions, fields, home, map, registrations, sessions};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/", home::index);
 
     route.get("/login", sessions::create);
     route.post("/login", sessions::store);
@@ -14,6 +14,10 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
+        route.get("/map", map::index);
+        route.post("/fields", fields::store);
+        route.put("/fields/{field}", fields::update);
+        route.delete("/fields/{field}", fields::destroy);
     });
 
     route.fallback(async || laravel::abort(404));

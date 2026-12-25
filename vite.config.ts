@@ -25,6 +25,33 @@ export default defineConfig(({ isSsrBuild }) => ({
         react(),
         tailwindcss(),
     ]),
+    build: isSsrBuild
+        ? undefined
+        : {
+              rolldownOptions: {
+                  output: {
+                      codeSplitting: {
+                          groups: [
+                              {
+                                  name: 'vendor-map',
+                                  test: /node_modules\/(leaflet|leaflet-draw|@turf\/area|@turf\/centroid)/,
+                                  priority: 30,
+                              },
+                              {
+                                  name: 'vendor-charts',
+                                  test: /node_modules\/recharts/,
+                                  priority: 25,
+                              },
+                              {
+                                  name: 'vendor-react',
+                                  test: /node_modules\/(react|react-dom|@inertiajs\/react)/,
+                                  priority: 20,
+                              },
+                          ],
+                      },
+                  },
+              },
+          },
     ssr: isSsrBuild ? { noExternal: true } : undefined,
     server: {
         host: 'localhost',

@@ -1,7 +1,9 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::handlers::{demo_sessions, fields, home, map, registrations, sessions};
+use crate::http::handlers::{
+    demo_sessions, field_weather, fields, home, map, registrations, sessions,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::index);
@@ -18,6 +20,7 @@ pub fn routes(route: &mut Router) {
         route.post("/fields", fields::store);
         route.put("/fields/{field}", fields::update);
         route.delete("/fields/{field}", fields::destroy);
+        route.get("/fields/{field}/weather", field_weather::show);
     });
 
     route.fallback(async || laravel::abort(404));

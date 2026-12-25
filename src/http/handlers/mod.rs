@@ -1,4 +1,5 @@
 pub mod demo_sessions;
+pub mod field_weather;
 pub mod fields;
 pub mod home;
 pub mod map;

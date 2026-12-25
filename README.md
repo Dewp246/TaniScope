@@ -31,7 +31,7 @@ Platform pemetaan lahan pertanian interaktif yang mengadaptasi konsep **OneSoil*
 | **Backend** | **Laravel Rust** (`laravel/rust-framework`, dibangun di atas Tokio + Axum) |
 | **Penghubung** | **Inertia.js** (monolith tanpa REST API/CORS terpisah) |
 | **Frontend UI** | **React + Vite + Tailwind CSS** |
-| **WebGIS / Peta** | **Leaflet.js + `leaflet-draw` + `Turf.js`** (basemap **Esri World Imagery**) |
+| **WebGIS / Peta** | **Leaflet.js (`preferCanvas`) + `leaflet-draw` + `@turf/area` & `@turf/centroid`** (basemap **Esri World Imagery** + toggle **OSM Ringan**) |
 | **Visualisasi Data** | **Recharts** |
 | **API Cuaca** | **Open-Meteo API** (di-cache di tabel `weather_cache`) |
 | **Database** | **Supabase PostgreSQL** *(Session Pooler port `5432`)* |

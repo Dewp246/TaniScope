@@ -149,6 +149,11 @@ export interface TaniMapProps {
 }
 ```
 
+> **Catatan Perilaku Ringan `<TaniMap />` (Tanpa Mengubah Signature Props):**
+> - Gunakan `preferCanvas: true` pada instance Leaflet agar render poligon mulus di HP spek rendah.
+> - Sediakan kontrol internal: toggle basemap **Satelit (Esri) ↔ Peta Ringan (OSM)** dan tombol **GPS "Lokasi Saya"** (`navigator.geolocation`).
+> - Bulatkan koordinat poligon baru ke **5 angka desimal** (±1 meter) sebelum dikirim melalui callback `onCreateField`.
+
 ---
 
 ## 3. Kontrak Inertia Props Per Halaman
@@ -158,7 +163,7 @@ export interface TaniMapProps {
 | **Shared (semua halaman)** | `auth: { user: UserInfo \| null }`, `flash: { success?: string; error?: string }` |
 | **`Home` (`/`)** | `fields: FieldItem[]` *(read-only)*, `market_prices: MarketPriceItem[]` |
 | **`Login` (`/login`)** | `demo_enabled: boolean` |
-| **`Map` (`/map`)** | `fields: FieldItem[]`, `scouting_reports: ScoutingReportItem[]`, `weather_map: Record<string, WeatherCacheItem>` |
+| **`Map` (`/map`)** | `fields: FieldItem[]`, `scouting_reports: ScoutingReportItem[]`, `market_prices?: MarketPriceItem[]` *(ringkas untuk banding harga/HET di Side Drawer)*, `weather_map?: Record<string, WeatherCacheItem>` *(opsional/lazy-loaded: saat lahan diklik, Side Drawer memanggil `GET /fields/{id}/weather` jika belum ada)* |
 | **`Dashboard` (`/dashboard`)** | `kpi: DashboardKpi`, `fields: FieldItem[]`, `scouting_reports: ScoutingReportItem[]`, `market_prices: MarketPriceItem[]`, `rainfall_series: Array<{ date: string; precipitation_mm: number }>` |
 | **`Prices` (`/prices`)** | `market_prices: MarketPriceItem[]` |
 

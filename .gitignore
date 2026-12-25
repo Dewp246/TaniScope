@@ -1,0 +1,44 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# Node & Frontend (Vite / Inertia)
+/node_modules/
+/public/build/
+/public/hot
+/bootstrap/ssr/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vite/
+
+# Environment & Secrets (NEVER commit .env)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
+storage/*.key
+
+# Logs & Temp
+*.log
+/storage/logs/
+tmp/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local Docker / Backup Artifacts
+*.tar
+*.tar.gz
+*.sql.bak
+*.dump

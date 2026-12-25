@@ -1,13 +1,32 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use serde_json::json;
+
+use crate::models::User;
 
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user = request
+            .user::<User>()
+            .await?
+            .map(|user| user.to_user_info());
+
+        let (success, error, status) = match request.session() {
+            Ok(session) => (
+                session.get::<String>("success"),
+                session.get::<String>("error"),
+                session.get::<String>("status"),
+            ),
+            Err(_) => (None, None, None),
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            status => status,
+            auth => json!({ "user": user }),
+            flash => json!({ "success": success, "error": error }),
         })
     }
 

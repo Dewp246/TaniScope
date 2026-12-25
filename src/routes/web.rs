@@ -2,7 +2,8 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    demo_sessions, field_weather, fields, home, map, registrations, sessions,
+    demo_sessions, field_scouting, field_weather, fields, home, map, registrations,
+    scouting_statuses, sessions,
 };
 
 pub fn routes(route: &mut Router) {
@@ -21,6 +22,11 @@ pub fn routes(route: &mut Router) {
         route.put("/fields/{field}", fields::update);
         route.delete("/fields/{field}", fields::destroy);
         route.get("/fields/{field}/weather", field_weather::show);
+        route.post("/fields/{field}/scouting", field_scouting::store);
+        route.patch(
+            "/scouting/{scouting_report}/status",
+            scouting_statuses::update,
+        );
     });
 
     route.fallback(async || laravel::abort(404));

@@ -143,8 +143,11 @@ pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCac
 
     if let Some(payload) = parsed_payload {
         let (has_warning, warning_message) = evaluate_weather_warnings(&payload);
-        return upsert_weather_cache(field.id, existing, payload, has_warning, warning_message, now)
-            .await;
+        let saved =
+            upsert_weather_cache(field.id, existing, payload, has_warning, warning_message, now)
+                .await?;
+        crate::actions::scouting::recalculate_field_status(field.id).await?;
+        return Ok(saved);
     }
 
     if let Some(stale) = existing {

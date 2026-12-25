@@ -1,0 +1,194 @@
+use app::actions::scouting::{recalculate_field_status, recommendation_for};
+use app::models::{Field, ScoutingReport, User, WeatherCache};
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+#[laravel::test]
+async fn mitigation_matrix_covers_all_12_issue_severity_combinations(
+    _app: Application,
+) -> laravel::Result<()> {
+    let issues = ["hama", "genangan", "kekeringan", "penyakit"];
+    let severities = ["rendah", "sedang", "tinggi"];
+
+    for issue in issues {
+        for severity in severities {
+            let text = recommendation_for(issue, severity);
+            assert!(
+                !text.trim().is_empty(),
+                "missing recommendation for ({issue}, {severity})"
+            );
+        }
+    }
+
+    assert!(recommendation_for("hama", "tinggi").contains("Penyuluh Pertanian"));
+    assert!(recommendation_for("genangan", "sedang").contains("parit pembuangan"));
+    assert!(recommendation_for("kekeringan", "rendah").contains("mulsa organik"));
+    assert!(recommendation_for("penyakit", "tinggi").contains("Karantina petak sakit"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_scouting_report_populates_recommendation_and_updates_field_status(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "rendah",
+            "notes": "Ada ulat di pinggir petak."
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let report = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(report.status, "open");
+    assert_eq!(report.recommendation, recommendation_for("hama", "rendah"));
+
+    let updated = Field::find_or_fail(field.id).await?;
+    assert_eq!(updated.status, "waspada");
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3272,
+            "lng": 108.3220,
+            "issue_type": "penyakit",
+            "severity": "tinggi",
+            "notes": "Serangan blas meluas."
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let critical = Field::find_or_fail(field.id).await?;
+    assert_eq!(critical.status, "kritis");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn combined_scouting_and_weather_warning_status_precedence(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    let mut weather = create!(WeatherCache {
+        field_id: field.id,
+        payload_json: json!({ "daily": { "time": ["2026-12-25"] } }),
+        has_warning: true,
+        warning_message: Some("Potensi hujan lebat (>50 mm/hari).".to_string()),
+        fetched_at: laravel::now(),
+    })
+    .await?;
+
+    assert_eq!(recalculate_field_status(field.id).await?, "waspada");
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "genangan",
+            "severity": "sedang",
+            "notes": "Air menggenang di bagian selatan."
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "kritis");
+
+    let report = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .first_or_fail()
+        .await?;
+
+    app.patch(format!("/scouting/{}/status", report.id))
+        .acting_as(&admin)
+        .json(json!({ "status": "selesai" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "waspada");
+
+    update!(weather {
+        has_warning: false,
+        warning_message: None::<String>,
+    })
+    .await?;
+
+    assert_eq!(recalculate_field_status(field.id).await?, "sehat");
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "sehat");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn scouting_routes_enforce_rbac(app: Application) -> laravel::Result<()> {
+    let petani_a = User::factory().petani().create().await?;
+    let petani_b = User::factory().petani().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let field = Field::factory()
+        .for_(Field::user, &petani_a)
+        .create()
+        .await?;
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani_b)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "rendah",
+            "notes": "Tidak sah."
+        }))
+        .await
+        .assert_status(403);
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&admin)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "sedang",
+            "notes": "Laporan penyuluh."
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let report = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .first_or_fail()
+        .await?;
+
+    app.patch(format!("/scouting/{}/status", report.id))
+        .acting_as(&petani_a)
+        .json(json!({ "status": "ditindaklanjuti" }))
+        .await
+        .assert_status(403);
+
+    app.patch(format!("/scouting/{}/status", report.id))
+        .acting_as(&admin)
+        .json(json!({ "status": "ditindaklanjuti" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(
+        ScoutingReport::find_or_fail(report.id).await?.status,
+        "ditindaklanjuti"
+    );
+
+    Ok(())
+}

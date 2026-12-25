@@ -1,1 +1,13 @@
+pub mod dashboard;
+pub mod demo_seeds;
+pub mod demo_sessions;
+pub mod field_scouting;
+pub mod field_weather;
+pub mod fields;
+pub mod home;
+pub mod map;
+pub mod market_prices;
+pub mod registrations;
+pub mod scouting_statuses;
+pub mod sessions;
 pub mod welcome;

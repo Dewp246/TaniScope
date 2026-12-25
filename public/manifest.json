@@ -1,0 +1,16 @@
+{
+    "name": "TaniScope — WebGIS Pertanian Presisi",
+    "short_name": "TaniScope",
+    "description": "WebGIS pertanian presisi dan transparansi harga pangan untuk petani dan masyarakat Indonesia.",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#F5EFE3",
+    "theme_color": "#5C6F2B",
+    "icons": [
+        {
+            "src": "/favicon.ico",
+            "sizes": "64x64 32x32 24x24 16x16",
+            "type": "image/x-icon"
+        }
+    ]
+}

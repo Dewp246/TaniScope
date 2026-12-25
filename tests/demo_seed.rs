@@ -1,0 +1,164 @@
+use app::actions::demo_seed::seed_sample_dataset_from_dir;
+use app::models::{Field, MarketPrice, ScoutingReport, User, WeatherCache};
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+#[laravel::test]
+async fn admin_can_seed_sample_dataset_idempotently(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    let petani = User::query()
+        .filter(User::email.eq("petani@taniscope.id"))
+        .first_or_fail()
+        .await?;
+    let petani_two = User::query()
+        .filter(User::email.eq("poktan2@taniscope.id"))
+        .first_or_fail()
+        .await?;
+    let demo_admin = User::query()
+        .filter(User::email.eq("admin@taniscope.id"))
+        .first_or_fail()
+        .await?;
+
+    assert_eq!(petani.role, "petani");
+    assert_eq!(petani_two.role, "petani");
+    assert_eq!(demo_admin.role, "admin");
+
+    let petani_fields = Field::query()
+        .filter(Field::user_id.eq(petani.id))
+        .get()
+        .await?;
+    let petani_two_fields = Field::query()
+        .filter(Field::user_id.eq(petani_two.id))
+        .get()
+        .await?;
+    assert_eq!(petani_fields.len(), 7);
+    assert_eq!(petani_two_fields.len(), 5);
+
+    let reports = ScoutingReport::query().get().await?;
+    assert_eq!(reports.len(), 6);
+
+    let caches = WeatherCache::query().get().await?;
+    assert_eq!(caches.len(), 12);
+    assert!(caches.iter().filter(|c| c.has_warning).count() >= 2);
+
+    let prices = MarketPrice::query().get().await?;
+    assert_eq!(prices.len(), 8);
+    assert!(prices.iter().any(|p| p.stock_status == "surplus"));
+    assert!(prices.iter().any(|p| p.stock_status == "aman"));
+    assert!(prices.iter().any(|p| p.stock_status == "defisit"));
+    assert!(prices.iter().any(|p| p.market_price > p.het_price));
+
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    app.assert_database_count("fields", 12).await;
+    app.assert_database_count("scouting_reports", 6).await;
+    app.assert_database_count("weather_cache", 12).await;
+    app.assert_database_count("market_prices", 8).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn malformed_database_data_json_falls_back_to_builtin_dataset(
+    _app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let temp_dir = std::env::temp_dir().join(format!("taniscope-seed-test-{}", admin.id));
+    std::fs::create_dir_all(&temp_dir)?;
+    std::fs::write(temp_dir.join("fields.json"), "{ invalid json")?;
+    std::fs::write(temp_dir.join("market_prices.json"), "not-an-array")?;
+
+    let summary = seed_sample_dataset_from_dir(&admin, &temp_dir).await?;
+    let _ = std::fs::remove_dir_all(&temp_dir);
+
+    assert_eq!(summary.fields_created, 12);
+    assert_eq!(summary.market_prices_created, 8);
+    assert_eq!(Field::query().get().await?.len(), 12);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn demo_seed_enforces_admin_role(app: Application) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+
+    app.post("/demo/seed")
+        .acting_as(&petani)
+        .await
+        .assert_status(403);
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn demo_seed_returns_403_when_demo_disabled() -> laravel::Result<()> {
+    let app = app::testing::configure()
+        .with_env("DEMO_ENABLED", "false")
+        .create();
+    let admin = app
+        .scope(async || User::factory().admin().create().await)
+        .await?;
+
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_status(403);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn end_to_end_demo_role_switch_flow(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    let petani = User::query()
+        .filter(User::email.eq("petani@taniscope.id"))
+        .first_or_fail()
+        .await?;
+    let demo_admin = User::query()
+        .filter(User::email.eq("admin@taniscope.id"))
+        .first_or_fail()
+        .await?;
+
+    app.get("/map")
+        .acting_as(&petani)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("fields", 7);
+
+    app.post("/login/demo")
+        .acting_as(&petani)
+        .json(json!({ "role": "admin" }))
+        .await
+        .assert_redirect_to("/map");
+
+    app.get("/map")
+        .acting_as(&demo_admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("fields", 12);
+
+    app.get("/dashboard")
+        .acting_as(&demo_admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("kpi.total_fields", 12);
+
+    Ok(())
+}

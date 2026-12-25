@@ -19,7 +19,7 @@ pub async fn store(
     Valid(form): Valid<DemoLoginInput>,
 ) -> laravel::Result<Redirect> {
     if !config.demo_enabled {
-        return Err(laravel::abort(403).into());
+        return Err(laravel::abort(403));
     }
 
     let users = seed_demo_users().await?;

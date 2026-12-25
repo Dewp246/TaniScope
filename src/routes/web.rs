@@ -2,8 +2,8 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    dashboard, demo_sessions, field_scouting, field_weather, fields, home, map, market_prices,
-    registrations, scouting_statuses, sessions,
+    dashboard, demo_seeds, demo_sessions, field_scouting, field_weather, fields, home, map,
+    market_prices, registrations, scouting_statuses, sessions,
 };
 
 pub fn routes(route: &mut Router) {
@@ -28,6 +28,7 @@ pub fn routes(route: &mut Router) {
             scouting_statuses::update,
         );
         route.get("/dashboard", dashboard::index);
+        route.post("/demo/seed", demo_seeds::store);
         route.get("/prices", market_prices::index);
         route.post("/prices", market_prices::store);
         route.put("/prices/{market_price}", market_prices::update);

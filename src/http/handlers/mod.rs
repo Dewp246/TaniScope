@@ -1,4 +1,5 @@
 pub mod dashboard;
+pub mod demo_seeds;
 pub mod demo_sessions;
 pub mod field_scouting;
 pub mod field_weather;

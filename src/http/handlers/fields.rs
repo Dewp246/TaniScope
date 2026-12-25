@@ -105,7 +105,7 @@ pub async fn update(
     Valid(form): Valid<UpdateField>,
 ) -> laravel::Result<Redirect> {
     if !form.status.is_missing() && !user.is_admin() {
-        return Err(laravel::abort(403).into());
+        return Err(laravel::abort(403));
     }
 
     if let Some(&area) = form.area_ha.present()

@@ -15,7 +15,7 @@ Dokumen ini menjadi aturan main resmi agar **Fawwaz**, **Dewangga**, dan **Abil*
   - `resources/css/` & konfigurasi Tailwind *(design tokens: `#F5EFE3`, `#5C6F2B`, `#DE802B`, `#D8C9A8`)*
   - `database/data/` *(data mentah JSON: 10–15 poligon sawah sampel & data harga awal)*
 - **✅ BOLEH:**
-  - Mengatur tampilan global (navbar, sidebar, *side drawer*, KPI card, grafik Recharts, tombol export CSV/PDF).
+  - Mengatur tampilan global (navbar, sidebar, *side drawer* termasuk estimasi omzet/countdown panen & tombol *Share ke WhatsApp*, KPI card, grafik Recharts, tombol export CSV + `@media print`, dan `manifest.json` PWA ringan).
   - Mendesain skema tabel, menyiapkan data sampel GeoJSON, dan memantau/mengecek isi data melalui Supabase Dashboard.
   - Memanggil komponen peta buatan Dewangga (`<TaniMap />`) di halaman `/` dan `/map`.
   - Mereview dan menggabungkan (*merge*) Pull Request ringan ke branch `dev`.
@@ -28,11 +28,11 @@ Dokumen ini menjadi aturan main resmi agar **Fawwaz**, **Dewangga**, dan **Abil*
 
 ### B. Dewangga Arka Putra (Frontend WebGIS + Deploy & Infra)
 - **Area / Folder Milik Dewangga:**
-  - `resources/js/components/map/` *(komponen Leaflet, `leaflet-draw`, `Turf.js`, layer warna status, pin Field Scouting, legenda peta)*
+  - `resources/js/components/map/` *(komponen Leaflet `preferCanvas`, `leaflet-draw`, `@turf/area` & `@turf/centroid`, layer warna status, toggle Satelit ↔ OSM Ringan, tombol GPS Lokasi Saya, pin Field Scouting, legenda peta)*
   - `Dockerfile`, `.dockerignore`, `docker-compose.yml`, serta konfigurasi **ZimaOS** & **Cloudflare Tunnel**
   - **Gatekeeper branch `main`** *(rilis & deployment)*
 - **✅ BOLEH:**
-  - Membangun dan menyempurnakan seluruh interaksi peta (`<TaniMap />`: render poligon, klik poligon, gambar poligon + hitung luas otomatis, drop pin scouting) secara terisolasi lewat *props* & *callback* (`onSelectField`, `onCreateField`, `onDropPin`).
+  - Membangun dan menyempurnakan seluruh interaksi peta (`<TaniMap />`: render poligon, klik poligon, gambar poligon + hitung luas otomatis, toggle mode hemat kuota, GPS *Lokasi Saya*, drop pin scouting) secara terisolasi lewat *props* & *callback* (`onSelectField`, `onCreateField`, `onDropPin`).
   - Mengatur build produksi Docker, menjalankan container di ZimaOS, mengatur Cloudflare Tunnel, dan merge `dev` → `main` saat versi siap deploy.
   - Menambahkan environment variable baru untuk kebutuhan produksi lalu memperbarui `.env.example`.
 - **❌ JANGAN:**
@@ -44,13 +44,13 @@ Dokumen ini menjadi aturan main resmi agar **Fawwaz**, **Dewangga**, dan **Abil*
 
 ### C. Muhammad Fahriz Abiliansyah / Abil (Backend — Laravel Rust & Migrations)
 - **Area / Folder Milik Abil:**
-  - `src/` *(seluruh kode Rust: routing, middleware, auth/RBAC, handlers Inertia, models, integrasi Open-Meteo, logika rekomendasi mitigasi)*
+  - `src/` *(seluruh kode Rust: routing, middleware, auth/RBAC, handlers Inertia, models, kompresi HTTP & caching aset, integrasi Open-Meteo, logika rekomendasi mitigasi)*
   - `database/migrations/` & `database/seeders/`
   - `Cargo.toml`, `Cargo.lock`, `build.rs`
 - **✅ BOLEH:**
   - Membuat & mengubah migrations, models, dan seeders (mengambil data mentah dari `database/data/` buatan Fawwaz).
   - Membangun autentikasi (`petani`, `admin`) + *Quick Demo Login*, endpoint CRUD lahan/scouting/harga, caching Open-Meteo, dan tombol *Muat Data Sampel*.
-  - Mengatur nama route dan struktur data (*Inertia props*) sesuai kontrak yang sudah disepakati di [PRD.md](./PRD.md).
+  - Mengatur nama route dan struktur data (*Inertia props*) sesuai kontrak yang sudah disepakati di [PRD.md](./PRD.md) dan [API_CONTRACT.md](./API_CONTRACT.md).
 - **❌ JANGAN:**
   - Mengedit file frontend di `resources/js/` dan `resources/css/` *(kecuali placeholder minimal saat initial setup Hari ke-1)*.
   - **Mengganti nama field / key JSON di Inertia props secara sepihak** (misalnya mengganti `area_ha` menjadi `luas_ha`) tanpa konfirmasi ke Fawwaz & Dewangga.
@@ -60,8 +60,8 @@ Dokumen ini menjadi aturan main resmi agar **Fawwaz**, **Dewangga**, dan **Abil*
 
 ## 2. 5 Aturan Emas Anti-Bentrok
 
-1. **Kunci *Dependency* npm di Hari ke-1**
-   Install seluruh package frontend utama (`leaflet`, `leaflet-draw`, `@turf/turf`, `recharts`, `lucide-react`) dalam **1 commit awal** di branch `dev`. Setelah itu, siapa pun yang perlu menambah package baru **wajib konfirmasi di grup tim** lebih dulu agar `package-lock.json` tidak bentrok.
+1. **Kunci *Dependency* npm Ringan di Hari ke-1**
+   Install seluruh package frontend utama (`leaflet`, `leaflet-draw`, `@turf/area`, `@turf/centroid`, `recharts`, `lucide-react`) dalam **1 commit awal** di branch `dev`. Hindari `@turf/turf` utuh dan library PDF berat (`jsPDF`/`html2canvas`) demi performa HP petani. Setelah itu, siapa pun yang perlu menambah package baru **wajib konfirmasi di grup tim** lebih dulu agar `package-lock.json` tidak bentrok.
 2. **Satu Sumber Perubahan Struktur DB**
    Fawwaz boleh merancang skema dan melihat data lewat Supabase Dashboard, tetapi **hanya Abil** yang boleh mengubah struktur tabel lewat `database/migrations/`. Dilarang menambah/mengubah/menghapus kolom langsung lewat UI Supabase.
 3. **Kunci Kontrak Data (*Inertia Props & `<TaniMap />`*)**
@@ -125,7 +125,7 @@ git push origin feat/nama-branch-kamu
 - [ ] Pastikan lokal terpasang **Rust `1.99+`**, **Node.js**, **Git**, dan **Laravel CLI**.
 - [ ] Jalankan `laravel new taniscope --rust`, konfigurasi `.env.example`, pastikan `.env` ada di `.gitignore`.
 - [ ] Push initial commit ke branch `main`, lalu buat branch `dev` dari `main`.
-- [ ] Install dependency frontend awal dalam 1 commit di `dev` (`leaflet`, `leaflet-draw`, `@turf/turf`, `recharts`, `lucide-react`).
+- [ ] Install dependency frontend awal yang ramping dalam 1 commit di `dev` (`leaflet`, `leaflet-draw`, `@turf/area`, `@turf/centroid`, `recharts`, `lucide-react`) + konfigurasi code-splitting Vite.
 - [ ] Buat migration untuk 5 tabel (`users`, `fields`, `scouting_reports`, `market_prices`, `weather_cache`) dan seeder 2 akun demo (`petani@taniscope.id` & `admin@taniscope.id`).
 
 ### Dewangga

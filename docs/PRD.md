@@ -88,14 +88,21 @@ Palet utama mengusung nuansa *earthy/organic* yang modern untuk agroteknologi:
 
 | Kode | Fitur | Prioritas | Deskripsi |
 | :--- | :--- | :---: | :--- |
-| `F-01` | **Interactive Field Mapper** | **P0** | Menggambar poligon lahan pada peta satelit (Leaflet + `leaflet-draw`), input nama lahan, wilayah, komoditas (`Padi`, `Jagung`, `Cabai`, `Bawang Merah`), tanggal tanam, estimasi panen, dan harga petani. Luas (`area_ha`) dan titik tengah (`centroid_lat`, `centroid_lng`) dihitung otomatis dari GeoJSON menggunakan `Turf.js`. |
-| `F-02` | **Peta Status & Layer Kesehatan Lahan** | **P0** | Pewarnaan poligon otomatis berdasarkan status: Hijau `#5C6F2B` (`sehat`), Oranye `#DE802B` (`waspada`), Merah `#C94A38` (`kritis`). Dilengkapi filter komoditas/status serta klik poligon untuk membuka *Side Drawer* detail lahan. |
-| `F-03` | **Cuaca Lokal & Peringatan Dini** | **P0** | Mengambil data cuaca real-time & prakiraan 7 hari dari **Open-Meteo API** berdasarkan koordinat centroid lahan, di-cache pada tabel `weather_cache`. Menampilkan *early warning badge* otomatis jika curah hujan atau suhu melampaui ambang risiko. |
-| `F-04` | **Field Scouting (Pin Laporan Lapangan)** | **P0** | Menaruh pin di dalam/sekitar poligon untuk melaporkan masalah (`hama`, `genangan`, `kekeringan`, `penyakit`) beserta tingkat keparahan (`rendah`, `sedang`, `tinggi`) dan catatan. Backend menghasilkan teks rekomendasi mitigasi otomatis (*rule-based*). Admin dapat memperbarui status (`open` → `ditindaklanjuti` → `selesai`). |
+| `F-01` | **Interactive Field Mapper** | **P0** | Menggambar poligon lahan pada peta satelit (Leaflet + `leaflet-draw`), input nama lahan, wilayah, komoditas (`Padi`, `Jagung`, `Cabai`, `Bawang Merah`), tanggal tanam, estimasi panen, dan harga petani. Luas (`area_ha`) dan titik tengah (`centroid_lat`, `centroid_lng`) dihitung otomatis dari GeoJSON menggunakan `@turf/area` & `@turf/centroid` dengan pembulatan koordinat 5 desimal (±1 m) agar payload ringan. Dilengkapi tombol **GPS "Lokasi Saya"** (`navigator.geolocation`). |
+| `F-02` | **Peta Status & Layer Kesehatan Lahan** | **P0** | Pewarnaan poligon otomatis berdasarkan status: Hijau `#5C6F2B` (`sehat`), Oranye `#DE802B` (`waspada`), Merah `#C94A38` (`kritis`). Dirender menggunakan **`Canvas` (`preferCanvas: true`)** agar mulus di HP spek rendah, dilengkapi filter komoditas/status, toggle **Mode Peta Hemat Kuota** (*Satelit Esri ↔ OSM Ringan*), serta klik poligon untuk membuka *Side Drawer* detail lahan. |
+| `F-03` | **Cuaca Lokal & Peringatan Dini** | **P0** | Mengambil data cuaca real-time & prakiraan 7 hari dari **Open-Meteo API** berdasarkan koordinat centroid lahan, di-cache pada tabel `weather_cache`, dan dimuat **on-demand (`GET /fields/{id}/weather`)** saat lahan diklik agar beban awal `/map` ringan. Menampilkan *early warning badge* otomatis jika curah hujan atau suhu melampaui ambang risiko. |
+| `F-04` | **Field Scouting (Pin Laporan Lapangan)** | **P0** | Menaruh pin di dalam/sekitar poligon (termasuk bantuan titik GPS *Lokasi Saya*) untuk melaporkan masalah (`hama`, `genangan`, `kekeringan`, `penyakit`) beserta tingkat keparahan (`rendah`, `sedang`, `tinggi`) dan catatan. Backend menghasilkan teks rekomendasi mitigasi otomatis (*rule-based*). Tersedia tombol **Kirim ke WhatsApp** (`wa.me`) untuk melapor cepat ke grup Poktan/Penyuluh. Admin dapat memperbarui status (`open` → `ditindaklanjuti` → `selesai`). |
 | `F-05` | **Dashboard Ringkasan & Estimasi Panen** | **P1** | KPI Cards dan grafik interaktif **Recharts** (distribusi status lahan, tren curah hujan 7 hari, perbandingan harga & estimasi total tonase panen) yang ikut berubah sesuai filter/data terbaru. |
 | `F-06` | **Mode Demo / Data Sampel Bawaan** | **P1** | Tombol sekali klik **Muat Data Sampel** untuk mengisi 10–15 poligon sawah realistis (beserta laporan scouting, cache cuaca fallback, dan data harga pasar) agar demo selalu siap eksplorasi. |
-| `F-07` | **Ekspor Laporan (CSV/PDF)** | **P2** | Ekspor ringkasan kondisi lahan dan daftar temuan *field scouting* dalam format CSV/PDF (dikerjakan *client-side* di React agar cepat dan stabil). |
+| `F-07` | **Ekspor Laporan (CSV & Cetak/PDF)** | **P2** | Ekspor ringkasan kondisi lahan dan daftar temuan *field scouting* ke **CSV** (client-side) serta tombol **Cetak / Simpan PDF** berbasis `@media print` browser — **tanpa library PDF berat** (`jsPDF`/`html2canvas`) agar bundle tetap ringan di HP petani. |
 | `F-08` | **Transparansi & Manajemen Harga Pasar / HET** | **P1** | Halaman publik `/` menampilkan perbandingan *Harga Petani vs Harga Pasar/HET* dan status stok (`surplus`, `aman`, `defisit`). Admin mengelola pembaruan data melalui halaman `/prices`. |
+
+### Quick-Win MVP Tambahan (Tanpa Tabel DB Baru — Ramah HP Petani)
+Fitur bernilai tinggi di depan juri yang memakai data & kontrak yang sudah ada tanpa menambah migrasi DB:
+1. **GPS "Lokasi Saya" (`navigator.geolocation`)** *(PIC: Dewangga)* — 1 klik di `/map` untuk langsung fokus ke posisi sawah petani saat menggambar lahan atau menaruh pin scouting.
+2. **Estimasi Omzet & Countdown Panen** *(PIC: Fawwaz)* — *Side Drawer* lahan menampilkan hitung mundur menuju `estimated_harvest_date`, estimasi nilai panen (`estimated_yield_ton × 1000 × farmer_price_per_kg`), dan perbandingan langsung terhadap harga pasar/HET komoditas terkait.
+3. **Lapor Cepat ke WhatsApp (`wa.me`)** *(PIC: Fawwaz)* — 1 klik di kartu laporan *Field Scouting* dan *Early Warning* cuaca untuk mengirim ringkasan lokasi, masalah, dan rekomendasi mitigasi ke grup WA Poktan/Penyuluh.
+4. **Mode Peta Hemat Kuota + PWA Ringan (`manifest.json`)** *(PIC: Dewangga & Fawwaz)* — Toggle layer *Satelit Esri ↔ OSM Ringan* saat sinyal lemah di sawah, serta `manifest.json` agar aplikasi bisa di-*Add to Home Screen* di HP petani tanpa Service Worker rumit.
 
 ---
 
@@ -105,21 +112,26 @@ Palet utama mengusung nuansa *earthy/organic* yang modern untuk agroteknologi:
 2. **Quick Demo Login (`/login`) — 15 detik:** Klik tombol **`Demo Petani`** untuk masuk instan.
 3. **WebGIS Workspace (`/map`) — 90 detik:**
    - Filter lahan berdasarkan status/komoditas dan klik salah satu poligon untuk membuka *Side Drawer*.
-   - Tunjukkan **cuaca lokal 7 hari & peringatan dini** dari Open-Meteo.
+   - Tunjukkan **cuaca lokal 7 hari & peringatan dini** dari Open-Meteo, serta **countdown panen & estimasi omzet petani**.
    - Demo **Tambah Lahan Baru** dengan menggambar poligon di peta satelit → luas hektar terhitung otomatis dan tersimpan.
-   - Demo **Drop Pin Field Scouting** (misal *hama* atau *genangan*) → rekomendasi mitigasi langsung muncul.
+   - Demo **Drop Pin Field Scouting** (misal *hama* atau *genangan*) → rekomendasi mitigasi langsung muncul + tombol **Kirim ke WhatsApp**.
 4. **Perspektif Admin / Penyuluh (`/dashboard` & `/prices`) — 60 detik:**
    - Beralih ke akun **`Demo Admin / Penyuluh`**.
    - Tunjukkan peta seluruh lahan, KPI Cards, grafik **Recharts**, tindak lanjuti laporan scouting, dan perbarui 1 harga pasar/HET di `/prices` (yang langsung berubah di `/`).
-   - Klik **Export CSV/PDF** sebagai penutup pelaporan dinas.
+   - Klik **Export CSV / Cetak PDF** sebagai penutup pelaporan dinas.
 
 ---
 
 ## 7. Kebutuhan Non-Fungsional
 
-- **Performa:** Render peta satelit dan hingga 50 poligon GeoJSON < 3 detik.
+- **Performa & Ramah HP Petani (*Low-End Device & Low-Bandwidth*):**
+  - Render peta dan hingga 50 poligon GeoJSON < 3 detik pada HP Android kelas bawah (RAM 2–4 GB, jaringan 3G/4G lemah).
+  - **Code-splitting & Bundle Ramping (Vite):** Pisahkan chunk berdasarkan halaman/vendor (`leaflet` hanya dimuat di `/` & `/map`, `recharts` hanya di `/dashboard`), gunakan paket Turf modular (`@turf/area` + `@turf/centroid`, bukan `@turf/turf` utuh), dan hindari library PDF berat di client.
+  - **Payload Ringan:** Data cuaca `/map` dimuat *on-demand* per lahan (`GET /fields/{id}/weather`) alih-alih dikirim semua di awal; koordinat GeoJSON dibulatkan 5 desimal (±1 m).
+  - **Render Peta Efisien:** Leaflet menggunakan `preferCanvas: true` dan menyediakan toggle *Satelit ↔ OSM Ringan* untuk hemat kuota.
+  - **Kompresi & Caching Server:** Backend Rust mengaktifkan kompresi HTTP (`gzip`/`brotli`) serta header `Cache-Control: public, max-age=31536000, immutable` untuk aset hasil build Vite (`public/build/*`).
 - **Keandalan Demo:** Respons Open-Meteo wajib di-cache di database (`weather_cache`) dengan *graceful fallback* ke data cache/sampel bila API eksternal melambat atau rate-limit.
-- **Responsivitas:** Dioptimalkan untuk layar desktop/proyektor presentasi dan tetap nyaman dibuka dari perangkat mobile.
+- **Responsivitas & Installability:** Dioptimalkan untuk layar desktop/proyektor presentasi sekaligus nyaman di layar HP petani (dilengkapi `manifest.json` untuk *Add to Home Screen*).
 - **Keamanan & Akses:** Password disimpan sebagai `password_hash`; validasi role dilakukan di backend Rust (`petani` hanya dapat mengubah/menghapus lahannya sendiri). File `.env` tidak pernah di-commit ke Git.
 
 ---
@@ -130,11 +142,11 @@ Aplikasi dibangun sebagai **1 repositori monolith modern** (tidak perlu 2 backen
 
 | Layer | Teknologi | Peran |
 | :--- | :--- | :--- |
-| **Backend** | **Laravel Rust** (`laravel/rust-framework`, Tokio + Axum) | Routing, auth/session & RBAC, validasi, query DB *compile-time typed*, integrasi & caching Open-Meteo API, logika *early warning* & mitigasi. |
+| **Backend** | **Laravel Rust** (`laravel/rust-framework`, Tokio + Axum) | Routing, auth/session & RBAC, validasi, query DB *compile-time typed*, kompresi HTTP & caching aset, integrasi & caching Open-Meteo API, logika *early warning* & mitigasi. |
 | **Penghubung** | **Inertia.js** | Menghubungkan handler Rust (`src/http/handlers/`) langsung ke halaman React (`resources/js/pages/`) tanpa API layer terpisah. |
-| **Frontend UI** | **React + Vite + Tailwind CSS** | UI dashboard, halaman publik, *Side Drawer*, form input, dan *client-side export* CSV/PDF. |
-| **WebGIS** | **Leaflet.js + `leaflet-draw` + `Turf.js`** | Basemap satelit **Esri World Imagery**, render/filter poligon GeoJSON, gambar poligon + hitung luas otomatis, dan pin scouting. |
-| **Visualisasi Data** | **Recharts** | Grafik tren curah hujan 7 hari, distribusi status lahan, dan perbandingan harga komoditas. |
+| **Frontend UI** | **React + Vite + Tailwind CSS** | UI dashboard, halaman publik, *Side Drawer*, form input, PWA ringan (`manifest.json`), dan *client-side export* CSV + `@media print`. |
+| **WebGIS** | **Leaflet.js (`preferCanvas`) + `leaflet-draw` + `@turf/area` & `@turf/centroid`** | Basemap satelit **Esri World Imagery** + toggle **OSM Ringan**, render/filter poligon GeoJSON, gambar poligon + hitung luas otomatis, tombol GPS *Lokasi Saya*, dan pin scouting. |
+| **Visualisasi Data** | **Recharts** | Grafik tren curah hujan 7 hari, distribusi status lahan, dan perbandingan harga komoditas (di-lazy-load khusus `/dashboard`). |
 | **Cuaca Eksternal** | **Open-Meteo API** | Gratis tanpa API key; diambil berdasarkan `centroid_lat` & `centroid_lng` tiap lahan. |
 | **Database** | **Supabase PostgreSQL** | Cloud Postgres bersama untuk seluruh tim. **WAJIB gunakan Session Pooler (port `5432`)**, **bukan** Transaction Pooler (`6543`), karena *prepared statements* pada driver SQL Rust. |
 | **Deployment** | **Docker Multi-Stage + ZimaOS (Intel NUC i5-5010U, RAM 8 GB, HDD) + Cloudflare Tunnel** | Binary Rust + hasil build Vite (`public/build`) dikemas ke 1 container (`restart: unless-stopped`), diakses publik via HTTPS lewat Cloudflare Tunnel. **Build image dilakukan di laptop, bukan compile Rust langsung di NUC HDD.** |

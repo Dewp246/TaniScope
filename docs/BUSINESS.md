@@ -28,8 +28,8 @@ Dokumen ini menjelaskan model nilai bisnis, aturan logika domain (*single source
 
 ## 3. Aturan Bisnis & Logika Domain (Acuan Backend Rust)
 
-### A. Perhitungan Luas & Estimasi Hasil Panen Baseline
-- `area_ha` dihitung otomatis dari geometri poligon GeoJSON menggunakan `Turf.js` (wajib `> 0` hektar).
+### A. Perhitungan Luas, Estimasi Panen, Omzet & Countdown
+- `area_ha` dihitung otomatis dari geometri poligon GeoJSON menggunakan `@turf/area` & `@turf/centroid` (wajib `> 0` hektar), dengan koordinat dibulatkan 5 desimal (±1 meter) agar payload ringan.
 - Jika petani belum mengisi `estimated_yield_ton`, frontend dapat menampilkan **nilai saran awal** berbasis produktivitas standar (tetap bisa diedit manual):
 
 | Komoditas | Produktivitas Baseline | Rumus Saran |
@@ -38,6 +38,11 @@ Dokumen ini menjelaskan model nilai bisnis, aturan logika domain (*single source
 | `Jagung` | **6.0 ton / ha** | `area_ha × 6.0` |
 | `Cabai` | **8.0 ton / ha** | `area_ha × 8.0` |
 | `Bawang Merah` | **9.5 ton / ha** | `area_ha × 9.5` |
+
+- **Turunan Ekonomi di *Side Drawer* Lahan (tanpa tabel DB baru):**
+  - **Estimasi Nilai Panen (Omzet):** `estimated_revenue_rp = round(estimated_yield_ton × 1000 × farmer_price_per_kg)`
+  - **Countdown Panen:** `days_to_harvest = (estimated_harvest_date - hari_ini)` → tampilkan *"Panen ±N hari lagi"*, *"Siap panen hari ini"*, atau *"Lewat estimasi panen"*.
+  - **Konteks Harga Hilir:** Tampilkan perbandingan langsung `farmer_price_per_kg` lahan dengan `market_price` & `het_price` komoditas terkait bila tersedia.
 
 ### B. Ambang Peringatan Dini Cuaca (Open-Meteo API)
 Backend mengambil prakiraan 7 hari dari Open-Meteo (`precipitation_sum`, `temperature_2m_max`, `temperature_2m_min`, `wind_gusts_10m_max`) menggunakan `centroid_lat` & `centroid_lng`, lalu menyimpannya di `weather_cache` dengan **TTL 6 jam (`360` menit)**.
@@ -66,6 +71,9 @@ Backend menghasilkan kolom `scouting_reports.recommendation` otomatis dari kombi
 | **`genangan`** | Bersihkan saluran drainase tepi agar aliran air permukaan tetap lancar. | Buat parit pembuangan sementara, turunkan tinggi muka air, dan tunda pemupukan susulan hingga surut. | Segera pompa/alirkan air dari petak utama, amankan tanaman muda, dan ajukan verifikasi risiko gagal panen ke Penyuluh. |
 | **`kekeringan`** | Optimalkan mulsa organik untuk menjaga kelembapan tanah dan jadwalkan penyiraman pagi/sore. | Lakukan irigasi bergilir pada fase kritis tanaman dan kurangi dosis pupuk nitrogen berlebih. | Prioritaskan pasokan air darurat/pompanisasi bersama Poktan dan evaluasi percepatan panen jika tanaman mendekati masak. |
 | **`penyakit`** | Buang bagian daun/batang bergejala ringan dan perbaiki jarak tanam atau sirkulasi udara. | Terapkan fungisida/bakterisida anjuran secara selektif pada blok terdampak serta hentikan pengairan berlebih. | Karantina petak sakit, musnahkan tanaman terinfeksi berat agar tidak menular, dan minta pendampingan langsung Penyuluh Dinas. |
+
+- **Lapor Cepat via WhatsApp (`wa.me/?text=...`):** Frontend menyediakan tombol 1-klik pada kartu *Field Scouting* dan *Early Warning* cuaca dengan teks ringkas:
+  `[TaniScope] Laporan <issue_type> (<severity>) - <field.name> (<commodity>, <region>) | Koordinat: <lat>,<lng> | Mitigasi: <recommendation>`
 
 ### E. Evaluasi Transparansi Harga & HET (`market_prices`)
 Perhitungan dilakukan di frontend/backend secara konsisten:
@@ -107,3 +115,5 @@ Perhitungan dilakukan di frontend/backend secara konsisten:
    Harga petani diinput langsung dari blok lahan terdaftar, sedangkan **Harga Pasar & HET** dikurasi oleh **Admin / Penyuluh Dinas** melalui halaman `/prices`, bukan input anonim sembarangan—sehingga perbandingan *Petani vs Pasar/HET* lebih kredibel.
 4. ***"Mengapa tidak sekalian ada fitur e-commerce / transaksi?"***  
    TaniScope sengaja fokus memecahkan akar masalah paling kritis dalam ketahanan pangan: **pencegahan risiko gagal panen** dan **transparansi harga/stok**. Fitur transaksi dapat menjadi roadmap fase lanjutan (integrasi dengan koperasi/marketplace lokal).
+5. ***"Apakah aplikasi WebGIS ini tidak terlalu berat untuk HP petani spek rendah dan sinyal lemah di sawah?"***  
+   Justru kami merancangnya khusus untuk HP kelas bawah: bundle JavaScript dipecah per halaman (peta & grafik hanya dimuat saat dibutuhkan, memakai modul Turf ringan `@turf/area` & `@turf/centroid`, tanpa library PDF berat), peta Leaflet memakai renderer `Canvas` + tombol *Mode Peta Hemat Kuota* (*Satelit ↔ OSM Ringan*), data cuaca dimuat *on-demand* per lahan dengan kompresi HTTP di server Rust, serta dilengkapi tombol GPS *Lokasi Saya*, *Add to Home Screen* (`manifest.json`), dan *Share ke WhatsApp* agar sesuai kebiasaan petani di lapangan.

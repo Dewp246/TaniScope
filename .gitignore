@@ -2,6 +2,7 @@
 /target/
 **/*.rs.bk
 *.pdb
+/.cargo/config.local.toml
 
 # Node & Frontend (Vite / Inertia)
 /node_modules/
@@ -17,14 +18,16 @@ pnpm-debug.log*
 # Environment & Secrets (NEVER commit .env)
 .env
 .env.local
+.env.backup
 .env.*.local
 .env.production
 .env.staging
 storage/*.key
 
-# Logs & Temp
+# Logs, Framework & Temp
 *.log
 /storage/logs/
+/storage/framework/sessions/
 tmp/
 
 # OS & Editors
@@ -33,6 +36,10 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+/.codex
+/.cursor/
+/.nova
+/.zed
 *.swp
 *.swo
 *~

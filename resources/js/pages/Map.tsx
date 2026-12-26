@@ -20,7 +20,7 @@ import {
     saveDemoReports,
     updateDemoReportStatus,
 } from '../lib/demoSession';
-import { formatAreaHa, getRecommendationForIssue } from '../lib/formatters';
+import { formatAreaHa, formatNumberId, getRecommendationForIssue } from '../lib/formatters';
 import { useMutationFeedback } from '../lib/inertiaMutationErrors';
 import type {
     FieldItem,
@@ -114,8 +114,7 @@ export default function MapPage({
     const [pinDraft, setPinDraft] = useState<{ field_id: number | string; lat: number; lng: number } | null>(null);
     const [activeReportId, setActiveReportId] = useState<ScoutingReportItem['id'] | null>(null);
 
-    const [weatherCache, setWeatherCache] = useState<Record<string, WeatherCacheItem>>(propWeatherMap ?? {});
-    const [weatherLoading, setWeatherLoading] = useState<boolean>(false);
+    const [weatherCache, setWeatherCache] = useState<Record<string, WeatherCacheItem | null>>(propWeatherMap ?? {});
     const feedback = useMutationFeedback();
     const submitting = feedback.pending;
     const [formError, setFormError] = useState<string | null>(null);
@@ -138,40 +137,45 @@ export default function MapPage({
 
     const activeReport = selectedFieldReports.find((report) => String(report.id) === String(activeReportId)) ?? null;
 
-    // On-demand weather fetch per PRD F-03 & API_CONTRACT
-    useEffect(() => {
-        if (!selectedField || isUsingSampleData) return;
-        const key = String(selectedField.id);
-        if (weatherCache[key]) return;
+    const weatherFieldId = selectedField ? String(selectedField.id) : null;
+    const fetchedWeather = weatherFieldId === null ? undefined : weatherCache[weatherFieldId];
+    const weatherLoading = weatherFieldId !== null && !isUsingSampleData && fetchedWeather === undefined;
 
-        let cancelled = false;
-        setWeatherLoading(true);
-        fetch(`/fields/${key}/weather`, { headers: { Accept: 'application/json' } })
-            .then((res) => {
-                if (!res.ok) throw new Error('Weather endpoint unavailable');
-                return res.json() as Promise<WeatherCacheItem>;
+    useEffect(() => {
+        if (weatherFieldId === null || !weatherLoading) return;
+
+        const controller = new AbortController();
+        fetch(`/fields/${weatherFieldId}/weather`, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        })
+            .then((response) => {
+                if (!response.ok) throw new Error('Weather endpoint unavailable');
+                return response.json() as Promise<WeatherCacheItem>;
             })
-            .then((data) => {
-                if (!cancelled) {
-                    setWeatherCache((prev) => ({ ...prev, [key]: data }));
-                }
+            .then((weather) => {
+                if (controller.signal.aborted) return;
+
+                setWeatherCache((cache) => ({ ...cache, [weatherFieldId]: weather }));
+                if (weather.has_warning) router.reload({ only: ['fields'] });
             })
             .catch(() => {
-                if (!cancelled) {
-                    setWeatherCache((prev) => ({ ...prev, [key]: getWeatherForField(selectedField) }));
+                if (!controller.signal.aborted) {
+                    setWeatherCache((cache) => ({ ...cache, [weatherFieldId]: null }));
                 }
-            })
-            .finally(() => {
-                if (!cancelled) setWeatherLoading(false);
             });
 
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedField, isUsingSampleData, weatherCache]);
+        return () => controller.abort();
+    }, [weatherFieldId, weatherLoading]);
 
-    const currentWeather = selectedField
-        ? (weatherCache[String(selectedField.id)] ?? getWeatherForField(selectedField))
+    const currentWeather =
+        fetchedWeather ?? (selectedField && !weatherLoading ? getWeatherForField(selectedField) : null);
+    const weatherWarning = isUsingSampleData ? currentWeather : fetchedWeather;
+    const peakRainfall = weatherWarning?.has_warning
+        ? (weatherWarning.payload_json?.daily?.precipitation_sum ?? []).reduce<number | null>(
+              (peak, rain) => (Number.isFinite(rain) && (peak === null || rain > peak) ? rain : peak),
+              null,
+          )
         : null;
 
     const canEditSelectedField = Boolean(
@@ -628,13 +632,26 @@ export default function MapPage({
                                     {selectedField.region}
                                 </p>
 
-                                {currentWeather?.has_warning && (
-                                    <div className="mt-3 flex items-center justify-between rounded-xl bg-[#EDE3CD] px-3.5 py-2.5">
-                                        <div>
-                                            <p className="text-sm font-semibold text-[#232B14]">Hujan lebat besok</p>
-                                            <p className="text-xs text-charcoal/85">Prakiraan</p>
+                                {weatherWarning?.has_warning && (
+                                    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#EDE3CD] px-3.5 py-2.5">
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-[#232B14]">
+                                                {weatherWarning.warning_message || 'Peringatan cuaca'}
+                                            </p>
+                                            <p className="mt-0.5 text-xs text-charcoal/85">Prakiraan 7 hari</p>
                                         </div>
-                                        <span className="text-lg font-bold text-[#232B14] tabular-nums">42 mm</span>
+                                        {peakRainfall !== null && (
+                                            <div className="shrink-0 text-right">
+                                                <p className="text-xs text-charcoal/85">Hujan tertinggi</p>
+                                                <p className="text-lg font-bold text-[#232B14] tabular-nums">
+                                                    {formatNumberId(
+                                                        peakRainfall,
+                                                        Number.isInteger(peakRainfall) ? 0 : 1,
+                                                    )}{' '}
+                                                    mm
+                                                </p>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 

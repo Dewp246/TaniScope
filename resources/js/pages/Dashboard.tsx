@@ -57,6 +57,13 @@ const SEVERITY_TITLE: Record<ScoutingReportItem['severity'], string> = {
     tinggi: 'Tinggi',
 };
 
+const dashboardDateFormatter = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+});
+
 function formatAnimatedPrice(value: number): string {
     return `Rp${formatNumberId(value)}/kg`;
 }
@@ -224,7 +231,8 @@ export default function Dashboard({
                                 {isAdmin ? 'Ringkasan wilayah' : 'Lahan saya'}
                             </h1>
                             <p className="mt-1.5 text-sm text-[#5E6452]">
-                                {isAdmin ? 'Lohbener, Indramayu' : activeUser.region} · 25 Des 2026
+                                {isAdmin ? 'Lohbener, Indramayu' : activeUser.region} ·{' '}
+                                {dashboardDateFormatter.format(new Date())}
                                 {isUsingSampleData ? ' · Data contoh' : ''}
                             </p>
                         </div>

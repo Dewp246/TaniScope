@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowRight, ChevronDown, MapPin } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import heroImage from '../assets/foto-hero-ilustrasi.png';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import {
+    CHART_REVEAL,
+    CHART_VIEWPORT,
     FadeRise,
     MenuToggleIcon,
     ORGANIC_EASE,
@@ -29,13 +31,16 @@ interface HomeProps {
 
 function PriceBars({ row, scale }: { row: MarketPriceItem; scale: number }) {
     const [activePrice, setActivePrice] = useState<string | null>(null);
+    const chartRef = useRef<HTMLDivElement>(null);
+    const chartVisible = useInView(chartRef, CHART_VIEWPORT);
+    const reducedMotion = useReducedMotion();
     const prices = [
         { label: 'Petani', amount: row.avg_farmer_price, color: 'bg-olive' },
         { label: 'Pasar', amount: row.market_price, color: 'bg-harvest-deep' },
     ];
 
     return (
-        <div>
+        <div ref={chartRef}>
             {prices.map(({ label, amount, color }) => {
                 if (amount <= 0) return null;
                 const detail = `${label} · ${row.commodity} · ${formatRupiahPerKg(amount)}`;
@@ -46,21 +51,26 @@ function PriceBars({ row, scale }: { row: MarketPriceItem; scale: number }) {
                             type="button"
                             aria-label={detail}
                             aria-pressed={activePrice === label}
-                            onClick={() => setActivePrice((current) => current === label ? null : label)}
+                            onClick={() => setActivePrice((current) => (current === label ? null : label))}
                             onBlur={() => setActivePrice(null)}
                             className="price-bar flex min-h-11 w-full cursor-pointer items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive-dark md:min-h-4"
                         >
                             <motion.span
                                 aria-hidden="true"
-                                initial={{ scaleX: 0 }}
-                                whileInView={{ scaleX: 1 }}
-                                viewport={{ once: true }}
-                                transition={{ duration: 0.42, ease: ORGANIC_EASE }}
+                                initial={false}
+                                animate={{ scaleX: chartVisible || reducedMotion ? 1 : 0 }}
+                                transition={
+                                    reducedMotion
+                                        ? { duration: 0 }
+                                        : { ...CHART_REVEAL, delay: label === 'Pasar' ? 0.24 : CHART_REVEAL.delay }
+                                }
                                 className={`h-[9px] origin-left rounded-full ${color}`}
                                 style={{ width: `${(amount / scale) * 100}%` }}
                             />
                         </button>
-                        <span aria-hidden="true" className="price-bar-hint">{detail}</span>
+                        <span aria-hidden="true" className="price-bar-hint">
+                            {detail}
+                        </span>
                     </div>
                 );
             })}
@@ -110,7 +120,9 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
         return availableRegions
             .filter((r) => r !== selectedRegion)
             .map((region) => {
-                const match = marketPrices.find((price) => price.region === region && price.commodity === selectedCommodity);
+                const match = marketPrices.find(
+                    (price) => price.region === region && price.commodity === selectedCommodity,
+                );
                 return {
                     region,
                     shortName: region.split(',')[0].trim(),
@@ -294,7 +306,10 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                 className="hero-photo-text-shadow group inline-flex min-h-11 items-center gap-2.5 text-[15px] font-semibold text-ivory transition-colors hover:text-sand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ivory"
                             >
                                 Jelajahi peta pangan
-                                <ArrowRight aria-hidden="true" className="size-4 text-sand motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
+                                <ArrowRight
+                                    aria-hidden="true"
+                                    className="size-4 text-sand motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+                                />
                             </a>
                         </FadeRise>
                     </div>
@@ -311,7 +326,11 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                 Ketersediaan pangan
                             </h2>
 
-                            <div role="group" aria-label="Filter ketersediaan pangan" className="grid gap-2 min-[380px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:grid-cols-[13rem_9rem]">
+                            <div
+                                role="group"
+                                aria-label="Filter ketersediaan pangan"
+                                className="grid gap-2 min-[380px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:grid-cols-[13rem_9rem]"
+                            >
                                 <label className="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 transition-colors hover:bg-ivory-surface/70 focus-within:bg-ivory-surface/70">
                                     <span className="text-[13px] font-medium text-charcoal/85">Wilayah</span>
                                     <div className="flex items-center justify-between gap-2">
@@ -382,10 +401,7 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
 
                         {/* Right: Stock & Price Summary Panel */}
                         <ScrollReveal delay={0.08} className="lg:col-span-5">
-                            <div
-                                ref={summaryTransition}
-                                className="flex h-full flex-col justify-between"
-                            >
+                            <div ref={summaryTransition} className="flex h-full flex-col justify-between">
                                 <div>
                                     <p className="text-sm font-medium text-[#5C6F2B]">
                                         Harga {selectedCommodity.toLowerCase()}
@@ -410,18 +426,39 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                     <div>
                                         <dl className="grid grid-cols-2 divide-x divide-sand/75">
                                             {[
-                                                { label: 'Harga petani', amount: farmerPrice, dot: 'bg-olive', ink: 'text-olive-dark' },
-                                                { label: 'Harga pasar', amount: marketPrice, dot: 'bg-harvest-deep', ink: 'text-charcoal' },
+                                                {
+                                                    label: 'Harga petani',
+                                                    amount: farmerPrice,
+                                                    dot: 'bg-olive',
+                                                    ink: 'text-olive-dark',
+                                                },
+                                                {
+                                                    label: 'Harga pasar',
+                                                    amount: marketPrice,
+                                                    dot: 'bg-harvest-deep',
+                                                    ink: 'text-charcoal',
+                                                },
                                             ].map(({ label, amount, dot, ink }) => (
-                                                <div key={label} className="min-w-0 first:pr-3 last:pl-3 sm:first:pr-5 sm:last:pl-5">
+                                                <div
+                                                    key={label}
+                                                    className="min-w-0 first:pr-3 last:pl-3 sm:first:pr-5 sm:last:pl-5"
+                                                >
                                                     <dt className="flex items-center gap-2 text-sm font-medium text-charcoal/85">
-                                                        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dot}`} />
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className={`size-1.5 shrink-0 rounded-full ${dot}`}
+                                                        />
                                                         {label}
                                                     </dt>
-                                                    <dd className={`mt-1.5 text-[clamp(1.25rem,2.15vw,1.75rem)] leading-tight font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] ${ink}`}>
+                                                    <dd
+                                                        className={`mt-1.5 text-[clamp(1.25rem,2.15vw,1.75rem)] leading-tight font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] ${ink}`}
+                                                    >
                                                         {amount > 0 ? (
                                                             <>
-                                                                Rp{formatNumberId(Math.round(amount))}<span className="ml-0.5 text-xs font-medium tracking-normal text-charcoal/85">/kg</span>
+                                                                Rp{formatNumberId(Math.round(amount))}
+                                                                <span className="ml-0.5 text-xs font-medium tracking-normal text-charcoal/85">
+                                                                    /kg
+                                                                </span>
                                                             </>
                                                         ) : (
                                                             <span className="text-sm font-medium tracking-normal text-charcoal/85">
@@ -434,9 +471,14 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                         </dl>
                                         {priceGap !== null && (
                                             <p className="mt-4 border-t border-sand/75 pt-3 text-sm leading-relaxed text-charcoal/85">
-                                                {priceGap === 0 ? 'Harga pasar dan harga petani sama.' : (
+                                                {priceGap === 0 ? (
+                                                    'Harga pasar dan harga petani sama.'
+                                                ) : (
                                                     <>
-                                                        Harga pasar <strong className="text-charcoal tabular-nums">{formatRupiahPerKg(Math.abs(priceGap))}</strong>{' '}
+                                                        Harga pasar{' '}
+                                                        <strong className="text-charcoal tabular-nums">
+                                                            {formatRupiahPerKg(Math.abs(priceGap))}
+                                                        </strong>{' '}
                                                         lebih {priceGap > 0 ? 'tinggi' : 'rendah'} dari harga petani.
                                                     </>
                                                 )}
@@ -447,7 +489,9 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                     {/* HET & timestamp rows */}
                                     <dl className="mt-3 divide-y divide-sand/75 text-sm">
                                         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-3">
-                                            <dt className="font-semibold text-charcoal">Harga Eceran Tertinggi (HET)</dt>
+                                            <dt className="font-semibold text-charcoal">
+                                                Harga Eceran Tertinggi (HET)
+                                            </dt>
                                             <dd className="text-right font-medium text-charcoal/85 tabular-nums">
                                                 {formatRupiahPerKg(selectedPriceRow?.het_price)}
                                             </dd>
@@ -459,7 +503,9 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                                     <time dateTime={selectedPriceRow.recorded_at}>
                                                         {formatDateTimeWib(selectedPriceRow.recorded_at)}
                                                     </time>
-                                                ) : 'Belum tersedia'}
+                                                ) : (
+                                                    'Belum tersedia'
+                                                )}
                                             </dd>
                                         </div>
                                     </dl>
@@ -482,9 +528,15 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                                                         {item.shortName}
                                                     </span>
                                                     {item.stock_status ? (
-                                                        <StatusIndicator status={item.stock_status} dotSize={7} className="shrink-0 font-semibold!" />
+                                                        <StatusIndicator
+                                                            status={item.stock_status}
+                                                            dotSize={7}
+                                                            className="shrink-0 font-semibold!"
+                                                        />
                                                     ) : (
-                                                        <span className="text-right text-sm text-charcoal/85">Belum tersedia</span>
+                                                        <span className="text-right text-sm text-charcoal/85">
+                                                            Belum tersedia
+                                                        </span>
                                                     )}
                                                 </button>
                                             </li>
@@ -592,51 +644,49 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
                         {/* Mobile Stacked Cards (390px friendly) */}
                         <div ref={cardsTransition} className="space-y-3 md:hidden">
                             {tableRows.map((row) => (
-                                    <div
-                                        key={row.commodity}
-                                        className={`rounded-xl border p-4 transition-colors ${
-                                            row.commodity === selectedCommodity
-                                                ? 'border-[#5C6F2B] bg-[#EDE6D4]'
-                                                : 'border-[#D8C9A8] bg-[#F5EFE3]'
-                                        }`}
+                                <div
+                                    key={row.commodity}
+                                    className={`rounded-xl border p-4 transition-colors ${
+                                        row.commodity === selectedCommodity
+                                            ? 'border-[#5C6F2B] bg-[#EDE6D4]'
+                                            : 'border-[#D8C9A8] bg-[#F5EFE3]'
+                                    }`}
+                                >
+                                    <button
+                                        type="button"
+                                        aria-pressed={row.commodity === selectedCommodity}
+                                        onClick={() => setSelectedCommodity(row.commodity)}
+                                        className="flex min-h-11 w-full items-center justify-between text-left"
                                     >
-                                        <button
-                                            type="button"
-                                            aria-pressed={row.commodity === selectedCommodity}
-                                            onClick={() => setSelectedCommodity(row.commodity)}
-                                            className="flex min-h-11 w-full items-center justify-between text-left"
-                                        >
-                                            <span className="text-base font-semibold text-[#232B14]">
-                                                {row.commodity}
+                                        <span className="text-base font-semibold text-[#232B14]">{row.commodity}</span>
+                                        <StatusIndicator status={row.stock_status} />
+                                    </button>
+                                    <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                                        <div>
+                                            <span className="block text-[#5E6452]">Petani</span>
+                                            <span className="font-semibold text-[#232B14] tabular-nums">
+                                                {formatRupiahPerKg(row.avg_farmer_price)}
                                             </span>
-                                            <StatusIndicator status={row.stock_status} />
-                                        </button>
-                                        <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                                            <div>
-                                                <span className="block text-[#5E6452]">Petani</span>
-                                                <span className="font-semibold text-[#232B14] tabular-nums">
-                                                    {formatRupiahPerKg(row.avg_farmer_price)}
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <span className="block text-[#5E6452]">Pasar</span>
-                                                <span className="font-semibold text-[#232B14] tabular-nums">
-                                                    {formatRupiahPerKg(row.market_price)}
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <span className="block text-[#5E6452]">HET</span>
-                                                <span className="font-medium text-[#5E6452] tabular-nums">
-                                                    {row.het_price > 0
-                                                        ? formatRupiahPerKg(row.het_price)
-                                                        : 'Belum tersedia'}
-                                                </span>
-                                            </div>
                                         </div>
-                                        <div className="mt-3">
-                                            <PriceBars key={selectedRegion} row={row} scale={maxPriceScale} />
+                                        <div>
+                                            <span className="block text-[#5E6452]">Pasar</span>
+                                            <span className="font-semibold text-[#232B14] tabular-nums">
+                                                {formatRupiahPerKg(row.market_price)}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="block text-[#5E6452]">HET</span>
+                                            <span className="font-medium text-[#5E6452] tabular-nums">
+                                                {row.het_price > 0
+                                                    ? formatRupiahPerKg(row.het_price)
+                                                    : 'Belum tersedia'}
+                                            </span>
                                         </div>
                                     </div>
+                                    <div className="mt-3">
+                                        <PriceBars key={selectedRegion} row={row} scale={maxPriceScale} />
+                                    </div>
+                                </div>
                             ))}
                         </div>
                     </ScrollReveal>

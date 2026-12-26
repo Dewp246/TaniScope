@@ -5,22 +5,10 @@ import { MapPin, Shapes, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MapSidePanel } from '../components/ui/MapSidePanel';
 import type { FieldFormDraft, MapPanelView } from '../components/ui/MapSidePanel';
-import {
-    MenuToggleIcon,
-    ModalShell,
-    ORGANIC_EASE,
-    SidePanelTransition,
-} from '../components/ui/MotionPrimitives';
+import { MenuToggleIcon, ModalShell, ORGANIC_EASE, SidePanelTransition } from '../components/ui/MotionPrimitives';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
 import { TaniMapAdapter } from '../components/ui/TaniMapAdapter';
-import {
-    COMMODITIES,
-    DEMO_USERS,
-    SAMPLE_FIELDS,
-    SAMPLE_MARKET_PRICES,
-    SAMPLE_SCOUTING_REPORTS,
-    getWeatherForField,
-} from '../data/sampleData';
+import { COMMODITIES, DEMO_USERS, getWeatherForField } from '../data/sampleData';
 import { AppLayout } from '../layouts/AppLayout';
 import {
     deriveFieldStatusFromReports,
@@ -33,9 +21,9 @@ import {
     updateDemoReportStatus,
 } from '../lib/demoSession';
 import { formatAreaHa, getRecommendationForIssue } from '../lib/formatters';
+import { useMutationFeedback } from '../lib/inertiaMutationErrors';
 import type {
     FieldItem,
-    FieldStatus,
     IssueType,
     MarketPriceItem,
     ScoutingReportItem,
@@ -88,16 +76,12 @@ export default function MapPage({
     const activeUser: UserInfo = pageProps.auth?.user ?? getDemoUser() ?? DEMO_USERS.petani;
     const isAdmin = activeUser.role === 'admin';
 
-    const [fields, setFields] = useState<FieldItem[]>(() =>
-        propFields && propFields.length > 0 ? propFields : getDemoFields() || SAMPLE_FIELDS,
-    );
-    const [reports, setReports] = useState<ScoutingReportItem[]>(() =>
-        propReports && propReports.length > 0 ? propReports : getDemoReports() || SAMPLE_SCOUTING_REPORTS,
-    );
-    const marketPrices = useMemo(
-        () => (propPrices && propPrices.length > 0 ? propPrices : getDemoPrices() || SAMPLE_MARKET_PRICES),
-        [propPrices],
-    );
+    const isUsingSampleData = propFields === undefined && propReports === undefined;
+    const [demoFields, setDemoFields] = useState(getDemoFields);
+    const [demoReports, setDemoReports] = useState(getDemoReports);
+    const fields = propFields ?? (isUsingSampleData ? demoFields : []);
+    const reports = propReports ?? (isUsingSampleData ? demoReports : []);
+    const marketPrices = propPrices ?? (isUsingSampleData ? getDemoPrices() : []);
 
     const [commodityFilter, setCommodityFilter] = useState<string>('Semua');
     const [statusFilter, setStatusFilter] = useState<string>('Semua');
@@ -108,13 +92,13 @@ export default function MapPage({
 
     const visibleFields = useMemo(() => {
         const scoped = isAdmin ? fields : fields.filter((f) => String(f.user_id) === String(activeUser.id));
-        const base = scoped.length > 0 ? scoped : fields;
+        const base = isUsingSampleData && scoped.length === 0 ? fields : scoped;
         return base.filter((f) => {
             const matchCommodity = commodityFilter === 'Semua' || f.commodity === commodityFilter;
             const matchStatus = statusFilter === 'Semua' || f.status === statusFilter;
             return matchCommodity && matchStatus;
         });
-    }, [activeUser.id, commodityFilter, fields, isAdmin, statusFilter]);
+    }, [activeUser.id, commodityFilter, fields, isAdmin, isUsingSampleData, statusFilter]);
 
     const [selectedFieldId, setSelectedFieldId] = useState<number | string | null>(
         visibleFields[0]?.id ?? fields[0]?.id ?? null,
@@ -128,13 +112,19 @@ export default function MapPage({
     const [interactionMode, setInteractionMode] = useState<'browse' | 'draw' | 'pin'>('browse');
     const [fieldDraft, setFieldDraft] = useState<FieldFormDraft>(DEFAULT_DRAFT);
     const [pinDraft, setPinDraft] = useState<{ field_id: number | string; lat: number; lng: number } | null>(null);
-    const [activeReport, setActiveReport] = useState<ScoutingReportItem | null>(null);
+    const [activeReportId, setActiveReportId] = useState<ScoutingReportItem['id'] | null>(null);
 
     const [weatherCache, setWeatherCache] = useState<Record<string, WeatherCacheItem>>(propWeatherMap ?? {});
     const [weatherLoading, setWeatherLoading] = useState<boolean>(false);
-    const [submitting, setSubmitting] = useState<boolean>(false);
+    const feedback = useMutationFeedback();
+    const submitting = feedback.pending;
     const [formError, setFormError] = useState<string | null>(null);
     const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+    const showInputError = (message: string) => {
+        setFormError(message);
+        feedback.error(message);
+    };
+    const handleInvalidInput = () => showInputError('Periksa kolom yang ditandai sebelum melanjutkan.');
 
     const selectedField = useMemo(
         () => visibleFields.find((f) => String(f.id) === String(selectedFieldId)) ?? visibleFields[0] ?? null,
@@ -146,9 +136,11 @@ export default function MapPage({
         [reports, selectedField],
     );
 
+    const activeReport = selectedFieldReports.find((report) => String(report.id) === String(activeReportId)) ?? null;
+
     // On-demand weather fetch per PRD F-03 & API_CONTRACT
     useEffect(() => {
-        if (!selectedField || !propFields) return;
+        if (!selectedField || isUsingSampleData) return;
         const key = String(selectedField.id);
         if (weatherCache[key]) return;
 
@@ -176,7 +168,7 @@ export default function MapPage({
         return () => {
             cancelled = true;
         };
-    }, [selectedField, propFields, weatherCache]);
+    }, [selectedField, isUsingSampleData, weatherCache]);
 
     const currentWeather = selectedField
         ? (weatherCache[String(selectedField.id)] ?? getWeatherForField(selectedField))
@@ -195,7 +187,11 @@ export default function MapPage({
     };
 
     const handlePanelViewChange = (view: MapPanelView) => {
-        if (view === 'detail') setInteractionMode('browse');
+        if (view === 'detail') {
+            setInteractionMode('browse');
+            if (!selectedField) setMobileDrawerExpanded(false);
+        }
+        setFormError(null);
         setPanelView(view);
     };
 
@@ -209,7 +205,7 @@ export default function MapPage({
         setInteractionMode('draw');
         setPanelOpen(true);
         setPanelView('create');
-        setMobileDrawerExpanded(true);
+        setMobileDrawerExpanded(false);
         setFormError(null);
     };
 
@@ -260,18 +256,18 @@ export default function MapPage({
 
     const handleSubmitField = (e: FormEvent) => {
         e.preventDefault();
+        if (submitting) return;
         setFormError(null);
 
         if (fieldDraft.estimated_harvest_date < fieldDraft.planting_date) {
-            setFormError('Estimasi tanggal panen tidak boleh sebelum tanggal tanam.');
+            showInputError('Estimasi tanggal panen tidak boleh sebelum tanggal tanam.');
             return;
         }
         if (fieldDraft.area_ha <= 0 || fieldDraft.estimated_yield_ton <= 0 || fieldDraft.farmer_price_per_kg <= 0) {
-            setFormError('Luas, estimasi hasil, dan harga petani harus bernilai positif.');
+            showInputError('Luas, estimasi hasil, dan harga petani harus bernilai positif.');
             return;
         }
 
-        setSubmitting(true);
         const payload = {
             name: fieldDraft.name,
             region: fieldDraft.region,
@@ -286,29 +282,32 @@ export default function MapPage({
             centroid_lng: fieldDraft.centroid_lng,
         };
 
-        const applyLocalSave = () => {
-            if (panelView === 'edit' && selectedField) {
-                const updated = fields.map((f) =>
-                    String(f.id) === String(selectedField.id) ? { ...f, ...payload } : f,
-                );
-                setFields(updated);
-                saveDemoFields(updated);
-            } else {
-                const newField: FieldItem = {
-                    id: Date.now(),
-                    user_id: activeUser.id,
-                    ...payload,
-                    status: 'sehat',
-                    created_at: new Date().toISOString(),
-                };
-                const updated = [newField, ...fields];
-                setFields(updated);
-                saveDemoFields(updated);
-                setSelectedFieldId(newField.id);
-            }
+        const editingField = panelView === 'edit' ? selectedField : null;
+        const successMessage = editingField ? 'Perubahan lahan berhasil disimpan.' : 'Lahan baru berhasil ditambahkan.';
+
+        if (isUsingSampleData) {
+            const updated = editingField
+                ? fields.map((field) =>
+                      String(field.id) === String(editingField.id) ? { ...field, ...payload } : field,
+                  )
+                : [
+                      {
+                          id: Date.now(),
+                          user_id: activeUser.id,
+                          ...payload,
+                          status: 'sehat' as const,
+                          created_at: new Date().toISOString(),
+                      },
+                      ...fields,
+                  ];
+            setDemoFields(updated);
+            saveDemoFields(updated);
+            if (!editingField) setSelectedFieldId(updated[0].id);
             setInteractionMode('browse');
             setPanelView('detail');
-        };
+            feedback.success(successMessage);
+            return;
+        }
 
         const requestPayload = {
             ...payload,
@@ -317,52 +316,64 @@ export default function MapPage({
                 coordinates: payload.geojson.coordinates,
             },
         };
+        const options = feedback.visit(
+            {
+                pending: editingField ? 'Menyimpan perubahan lahan…' : 'Menyimpan lahan baru…',
+                success: successMessage,
+                error: 'Lahan belum berhasil disimpan. Coba lagi.',
+            },
+            () => {
+                if (!editingField) setSelectedFieldId(null);
+                setInteractionMode('browse');
+                setPanelView('detail');
+            },
+            setFormError,
+        );
 
-        if (panelView === 'edit' && selectedField) {
-            router.put(`/fields/${selectedField.id}`, requestPayload, {
-                onFinish: () => setSubmitting(false),
-                onSuccess: () => {
-                    setInteractionMode('browse');
-                    setPanelView('detail');
-                },
-                onError: () => {
-                    applyLocalSave();
-                },
-            });
+        if (editingField) {
+            router.put(`/fields/${editingField.id}`, requestPayload, options);
         } else {
-            router.post('/fields', requestPayload, {
-                onFinish: () => setSubmitting(false),
-                onSuccess: () => {
-                    setInteractionMode('browse');
-                    setPanelView('detail');
-                },
-                onError: () => {
-                    applyLocalSave();
-                },
-            });
+            router.post('/fields', requestPayload, options);
         }
     };
 
     const handleConfirmDeleteField = () => {
-        if (!selectedField) return;
+        if (!selectedField || submitting) return;
         const targetId = selectedField.id;
         setDeleteModalOpen(false);
+        setFormError(null);
 
-        const removeLocally = () => {
-            const next = fields.filter((f) => String(f.id) !== String(targetId));
-            setFields(next);
+        if (isUsingSampleData) {
+            const next = fields.filter((field) => String(field.id) !== String(targetId));
+            setDemoFields(next);
             saveDemoFields(next);
             setSelectedFieldId(next[0]?.id ?? null);
             setPanelView('detail');
-        };
+            if (next.length === 0) setMobileDrawerExpanded(false);
+            feedback.success('Lahan berhasil dihapus.');
+            return;
+        }
 
-        router.delete(`/fields/${targetId}`, {
-            onError: () => removeLocally(),
-        });
+        router.delete(
+            `/fields/${targetId}`,
+            feedback.visit(
+                {
+                    pending: 'Menghapus lahan…',
+                    success: 'Lahan berhasil dihapus.',
+                    error: 'Lahan belum berhasil dihapus. Coba lagi.',
+                },
+                () => {
+                    setSelectedFieldId(null);
+                    setMobileDrawerExpanded(false);
+                    setPanelView('detail');
+                },
+            ),
+        );
     };
 
     const handleStartDropPin = () => {
         if (!selectedField) return;
+        setFormError(null);
         setPinDraft({
             field_id: selectedField.id,
             lat: selectedField.centroid_lat,
@@ -382,13 +393,13 @@ export default function MapPage({
     };
 
     const handleSubmitReport = (data: { issue_type: IssueType; severity: SeverityLevel; notes: string }) => {
-        if (!selectedField) return;
-        setSubmitting(true);
+        if (!selectedField || submitting) return;
+        setFormError(null);
         const lat = pinDraft?.lat ?? selectedField.centroid_lat;
         const lng = pinDraft?.lng ?? selectedField.centroid_lng;
         const payload = { lat, lng, ...data };
 
-        const saveLocally = () => {
+        if (isUsingSampleData) {
             const newReport: ScoutingReportItem = {
                 id: Date.now(),
                 field_id: selectedField.id,
@@ -403,53 +414,66 @@ export default function MapPage({
                 created_at: new Date().toISOString(),
             };
             const nextReports = [newReport, ...reports];
-            setReports(nextReports);
+            setDemoReports(nextReports);
             saveDemoReports(nextReports);
 
             const nextFieldStatus = deriveFieldStatusFromReports(nextReports, selectedField.id);
             const nextFields = fields.map((f) =>
                 String(f.id) === String(selectedField.id) ? { ...f, status: nextFieldStatus } : f,
             );
-            setFields(nextFields);
+            setDemoFields(nextFields);
             saveDemoFields(nextFields);
 
-            setActiveReport(newReport);
+            setActiveReportId(newReport.id);
             setInteractionMode('browse');
             setPanelView('report-sent');
-        };
-
-        if (!propFields) {
-            saveLocally();
-            setSubmitting(false);
+            feedback.success('Laporan lapangan berhasil dikirim.');
             return;
         }
 
-        router.post(`/fields/${selectedField.id}/scouting`, payload, {
-            onFinish: () => setSubmitting(false),
-            onError: () => saveLocally(),
-        });
+        router.post(
+            `/fields/${selectedField.id}/scouting`,
+            payload,
+            feedback.visit(
+                {
+                    pending: 'Mengirim laporan lapangan…',
+                    success: 'Laporan lapangan berhasil dikirim.',
+                    error: 'Laporan belum berhasil dikirim. Coba lagi.',
+                },
+                () => {
+                    setPinDraft(null);
+                    setInteractionMode('browse');
+                    setPanelView('detail');
+                },
+                setFormError,
+            ),
+        );
     };
 
     const handleUpdateReportStatus = (reportId: number | string, status: ScoutingStatus) => {
-        setSubmitting(true);
+        if (submitting) return;
+        setFormError(null);
+
+        if (isUsingSampleData) {
+            setDemoReports(updateDemoReportStatus(reportId, status));
+            setDemoFields(getDemoFields());
+            feedback.success('Status laporan berhasil diperbarui.');
+            return;
+        }
+
         router.patch(
             `/scouting/${reportId}/status`,
             { status },
-            {
-                onFinish: () => setSubmitting(false),
-                onError: () => {
-                    const updatedReports = updateDemoReportStatus(reportId, status);
-                    setReports(updatedReports);
-                    setFields(getDemoFields());
-                    const matched = updatedReports.find((r) => String(r.id) === String(reportId));
-                    if (matched) setActiveReport(matched);
-                },
-            },
+            feedback.visit({
+                pending: 'Memperbarui status laporan…',
+                success: 'Status laporan berhasil diperbarui.',
+                error: 'Status laporan belum berhasil diperbarui. Coba lagi.',
+            }),
         );
     };
 
     return (
-        <AppLayout activeNav="map" user={activeUser} fullHeight>
+        <AppLayout activeNav="map" user={activeUser} fullHeight feedback={feedback}>
             <Head title="Peta Lahan — TaniScope" />
 
             <div className="relative flex h-[calc(100vh-56px)] flex-col overflow-hidden md:h-[calc(100vh-64px)] lg:flex-row">
@@ -568,6 +592,7 @@ export default function MapPage({
                         pinDraft={pinDraft}
                         submitting={submitting}
                         formError={formError}
+                        onInvalidInput={handleInvalidInput}
                         onClose={() => setPanelOpen(false)}
                         onChangeView={handlePanelViewChange}
                         onSelectField={handleSelectField}
@@ -580,7 +605,8 @@ export default function MapPage({
                         onStartDropPin={handleStartDropPin}
                         onSubmitReport={handleSubmitReport}
                         onSelectReport={(report) => {
-                            setActiveReport(report);
+                            setActiveReportId(report.id);
+                            setFormError(null);
                             setPanelView('report-detail');
                         }}
                         onUpdateReportStatus={handleUpdateReportStatus}
@@ -588,9 +614,9 @@ export default function MapPage({
                 </SidePanelTransition>
 
                 {/* MOBILE BOTTOM SHEET (matching TaniScope - Peta HP.png) */}
-                {selectedField && (
+                {(selectedField || mobileDrawerExpanded) && (
                     <div className="z-30 border-t border-[#D8C9A8] bg-[#F5EFE3] lg:hidden">
-                        {!mobileDrawerExpanded ? (
+                        {selectedField && !mobileDrawerExpanded ? (
                             <div className="px-4 pt-2.5 pb-4">
                                 <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-[#D8C9A8]" />
                                 <div className="flex items-center justify-between gap-2">
@@ -657,6 +683,7 @@ export default function MapPage({
                                     pinDraft={pinDraft}
                                     submitting={submitting}
                                     formError={formError}
+                                    onInvalidInput={handleInvalidInput}
                                     onClose={() => setMobileDrawerExpanded(false)}
                                     onChangeView={handlePanelViewChange}
                                     onSelectField={(field) => {
@@ -672,7 +699,8 @@ export default function MapPage({
                                     onStartDropPin={handleStartDropPin}
                                     onSubmitReport={handleSubmitReport}
                                     onSelectReport={(report) => {
-                                        setActiveReport(report);
+                                        setActiveReportId(report.id);
+                                        setFormError(null);
                                         setPanelView('report-detail');
                                     }}
                                     onUpdateReportStatus={handleUpdateReportStatus}
@@ -707,7 +735,9 @@ export default function MapPage({
                             className="flex max-h-[min(78dvh,38rem)] flex-col overflow-hidden rounded-t-2xl border border-sand bg-ivory md:rounded-2xl"
                         >
                             <div className="flex items-center justify-between px-5 pt-5 pb-3">
-                                <h2 id="map-filter-title" className="font-serif text-[28px] text-[#232B14]">Filter peta</h2>
+                                <h2 id="map-filter-title" className="font-serif text-[28px] text-[#232B14]">
+                                    Filter peta
+                                </h2>
                                 <button
                                     type="button"
                                     onClick={() => setFilterOpen(false)}
@@ -757,7 +787,10 @@ export default function MapPage({
                                 </div>
                             </div>
 
-                            <motion.div layoutScroll className="mt-2 min-h-0 flex-1 divide-y divide-[#D8C9A8] overflow-y-auto px-5">
+                            <motion.div
+                                layoutScroll
+                                className="mt-2 min-h-0 flex-1 divide-y divide-[#D8C9A8] overflow-y-auto px-5"
+                            >
                                 {visibleFields.length === 0 && (
                                     <motion.p
                                         initial={resultInitial}
@@ -836,6 +869,7 @@ export default function MapPage({
                     <button
                         type="button"
                         onClick={handleConfirmDeleteField}
+                        disabled={submitting}
                         className="h-11 rounded-lg bg-[#C94A38] px-5 text-sm font-semibold text-[#F5EFE3] hover:brightness-95"
                     >
                         Hapus lahan

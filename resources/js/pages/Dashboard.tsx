@@ -1,27 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ChevronDown, Download, Plus, Printer } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useInView, useReducedMotion } from 'motion/react';
 import { CountUpValue } from '../components/dashboard/CountUpValue';
 import { FieldStatusDistributionCard, RainfallForecastChart } from '../components/dashboard/DashboardCharts';
 import {
+    CHART_REVEAL,
+    CHART_VIEWPORT,
     FadeRise,
     ModalShell,
-    ORGANIC_EASE,
     StaggerContainer,
     StaggerItem,
     useFilterTransition,
 } from '../components/ui/MotionPrimitives';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
-import {
-    COMMODITIES,
-    DEMO_USERS,
-    SAMPLE_FIELDS,
-    SAMPLE_MARKET_PRICES,
-    SAMPLE_RAINFALL_SERIES,
-    SAMPLE_SCOUTING_REPORTS,
-    computeKpiFromFields,
-} from '../data/sampleData';
+import { COMMODITIES, DEMO_USERS, SAMPLE_RAINFALL_SERIES, computeKpiFromFields } from '../data/sampleData';
 import { AppLayout } from '../layouts/AppLayout';
 import {
     getDemoFields,
@@ -32,6 +25,7 @@ import {
     updateDemoReportStatus,
 } from '../lib/demoSession';
 import { formatAreaHa, formatDateFull, formatNumberId, formatRupiahPerKg, formatYieldTon } from '../lib/formatters';
+import { useMutationFeedback } from '../lib/inertiaMutationErrors';
 import type {
     DashboardKpi,
     FieldItem,
@@ -76,19 +70,14 @@ export default function Dashboard({
     const pageProps = usePage<{ auth?: { user: UserInfo | null } }>().props;
     const activeUser: UserInfo = pageProps.auth?.user ?? getDemoUser() ?? DEMO_USERS.petani;
     const isAdmin = activeUser.role === 'admin';
-    const isUsingSampleData = !propFields || !propReports;
+    const isUsingSampleData = propFields === undefined && propReports === undefined;
 
-    const [fields, setFields] = useState<FieldItem[]>(() =>
-        propFields && propFields.length > 0 ? propFields : getDemoFields() || SAMPLE_FIELDS,
-    );
-    const [reports, setReports] = useState<ScoutingReportItem[]>(() =>
-        propReports && propReports.length > 0 ? propReports : getDemoReports() || SAMPLE_SCOUTING_REPORTS,
-    );
-    const marketPrices = useMemo(
-        () => (propPrices && propPrices.length > 0 ? propPrices : getDemoPrices() || SAMPLE_MARKET_PRICES),
-        [propPrices],
-    );
-    const rainfallSeries = propRainfall && propRainfall.length > 0 ? propRainfall : SAMPLE_RAINFALL_SERIES;
+    const [demoFields, setDemoFields] = useState(getDemoFields);
+    const [demoReports, setDemoReports] = useState(getDemoReports);
+    const fields = propFields ?? (isUsingSampleData ? demoFields : []);
+    const reports = propReports ?? (isUsingSampleData ? demoReports : []);
+    const marketPrices = propPrices ?? (isUsingSampleData ? getDemoPrices() : []);
+    const rainfallSeries = propRainfall ?? (isUsingSampleData ? SAMPLE_RAINFALL_SERIES : []);
 
     const [commodityFilter, setCommodityFilter] = useState<string>('Padi');
     const [statusFilter, setStatusFilter] = useState<string>('Semua');
@@ -99,17 +88,17 @@ export default function Dashboard({
     const priceTransition = useFilterTransition<HTMLElement>(filterKey);
     const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
     const [seedConfirmOpen, setSeedConfirmOpen] = useState<boolean>(false);
-    const [notice, setNotice] = useState<string | null>(null);
+    const feedback = useMutationFeedback();
 
     const scopedFields = useMemo(() => {
         const byRole = isAdmin ? fields : fields.filter((f) => String(f.user_id) === String(activeUser.id));
-        const base = byRole.length > 0 ? byRole : fields;
+        const base = isUsingSampleData && byRole.length === 0 ? fields : byRole;
         return base.filter((f) => {
             const matchCommodity = commodityFilter === 'Semua' || f.commodity === commodityFilter;
             const matchStatus = statusFilter === 'Semua' || f.status === statusFilter;
             return matchCommodity && matchStatus;
         });
-    }, [activeUser.id, commodityFilter, fields, isAdmin, statusFilter]);
+    }, [activeUser.id, commodityFilter, fields, isAdmin, isUsingSampleData, statusFilter]);
 
     const computedKpi = useMemo(() => computeKpiFromFields(scopedFields, reports), [reports, scopedFields]);
 
@@ -125,43 +114,57 @@ export default function Dashboard({
     }, [fields]);
 
     const comparisonCommodity = commodityFilter === 'Semua' ? 'Padi' : commodityFilter;
-    const activeMarketRow = useMemo(
-        () => marketPrices.find((p) => p.commodity === comparisonCommodity) ?? marketPrices[0],
-        [comparisonCommodity, marketPrices],
-    );
+    const activeMarketRow =
+        marketPrices.find((price) => price.commodity === comparisonCommodity) ??
+        (isUsingSampleData ? marketPrices[0] : undefined);
 
-    const farmerAvgDisplay = computedKpi.avg_farmer_price_per_kg || activeMarketRow?.avg_farmer_price || 6500;
-    const marketAvgDisplay = activeMarketRow?.market_price ?? 7300;
+    const farmerAvgDisplay = computedKpi.avg_farmer_price_per_kg || activeMarketRow?.avg_farmer_price || 0;
+    const marketAvgDisplay = activeMarketRow?.market_price ?? 0;
     const maxCompare = Math.max(farmerAvgDisplay, marketAvgDisplay, 1);
+    const priceChartRef = useRef<HTMLDivElement>(null);
+    const priceChartVisible = useInView(priceChartRef, CHART_VIEWPORT);
+    const reducedMotion = useReducedMotion();
+    const showPrices = priceChartVisible || reducedMotion;
 
     const handleFollowUp = (reportId: number | string, nextStatus: ScoutingStatus) => {
+        if (feedback.pending) return;
+        if (isUsingSampleData) {
+            setDemoReports(updateDemoReportStatus(reportId, nextStatus));
+            setDemoFields(getDemoFields());
+            feedback.success('Status laporan berhasil diperbarui.');
+            return;
+        }
+
         router.patch(
             `/scouting/${reportId}/status`,
             { status: nextStatus },
-            {
-                onError: () => {
-                    const updated = updateDemoReportStatus(reportId, nextStatus);
-                    setReports(updated);
-                    setFields(getDemoFields());
-                    setNotice('Status laporan diperbarui pada sesi demo lokal.');
-                },
-            },
+            feedback.visit({
+                pending: 'Memperbarui status laporan…',
+                success: 'Status laporan berhasil diperbarui.',
+                error: 'Status laporan belum berhasil diperbarui. Coba lagi.',
+            }),
         );
     };
 
     const handleLoadSample = () => {
+        if (feedback.pending) return;
         setSeedConfirmOpen(false);
+        if (isUsingSampleData) {
+            resetAllDemoData();
+            setDemoFields(getDemoFields());
+            setDemoReports(getDemoReports());
+            feedback.success('Data sampel berhasil dimuat.');
+            return;
+        }
+
         router.post(
             '/demo/seed',
             {},
-            {
-                onError: () => {
-                    resetAllDemoData();
-                    setFields(SAMPLE_FIELDS);
-                    setReports(SAMPLE_SCOUTING_REPORTS);
-                    setNotice('15 poligon sawah contoh, cuaca, laporan scouting, dan harga telah dimuat ulang.');
-                },
-            },
+            feedback.visit({
+                pending: 'Memuat data sampel…',
+                success: 'Data sampel berhasil dimuat.',
+                error: 'Data sampel belum berhasil dimuat. Coba lagi.',
+            }),
         );
     };
 
@@ -209,7 +212,7 @@ export default function Dashboard({
     };
 
     return (
-        <AppLayout activeNav="dashboard" user={activeUser}>
+        <AppLayout activeNav="dashboard" user={activeUser} feedback={feedback}>
             <Head title={`${isAdmin ? 'Ringkasan wilayah' : 'Lahan saya'} — TaniScope`} />
 
             <div className="mx-auto max-w-[1440px] px-4 py-8 md:px-20 md:py-10">
@@ -244,7 +247,10 @@ export default function Dashboard({
                                                 </option>
                                             ))}
                                         </select>
-                                        <ChevronDown aria-hidden="true" className="pointer-events-none size-4 shrink-0 text-olive" />
+                                        <ChevronDown
+                                            aria-hidden="true"
+                                            className="pointer-events-none size-4 shrink-0 text-olive"
+                                        />
                                     </div>
                                 </label>
 
@@ -262,7 +268,10 @@ export default function Dashboard({
                                             <option value="waspada">Waspada</option>
                                             <option value="kritis">Kritis</option>
                                         </select>
-                                        <ChevronDown aria-hidden="true" className="pointer-events-none size-4 shrink-0 text-olive" />
+                                        <ChevronDown
+                                            aria-hidden="true"
+                                            className="pointer-events-none size-4 shrink-0 text-olive"
+                                        />
                                     </div>
                                 </label>
                             </div>
@@ -296,17 +305,11 @@ export default function Dashboard({
                     </div>
                 </FadeRise>
 
-                {notice && (
-                    <div
-                        role="status"
-                        className="mt-5 rounded-xl border border-[#D8C9A8] bg-[#EDE6D5] px-4 py-3 text-sm text-[#232B14]"
-                    >
-                        {notice}
-                    </div>
-                )}
-
                 {/* KPI Strip (matching FigCraft FRAME 1395 / 984) */}
-                <StaggerContainer ref={metricTransition} className="mt-7 grid grid-cols-1 gap-6 rounded-xl bg-[#EAE2D0] px-6 py-6 sm:grid-cols-2 lg:grid-cols-4 lg:px-8">
+                <StaggerContainer
+                    ref={metricTransition}
+                    className="mt-7 grid grid-cols-1 gap-6 rounded-xl bg-[#EAE2D0] px-6 py-6 sm:grid-cols-2 lg:grid-cols-4 lg:px-8"
+                >
                     <StaggerItem>
                         <p className="text-sm font-medium text-[#232B14]">Total luas</p>
                         <p className="mt-2 text-[32px] leading-tight font-bold tracking-tight text-[#5C6F2B] tabular-nums md:text-[36px]">
@@ -330,7 +333,10 @@ export default function Dashboard({
                         <p className="text-sm font-medium text-[#232B14]">Rata-rata harga petani</p>
                         <p className="mt-2 text-[32px] leading-tight font-bold tracking-tight text-[#5C6F2B] tabular-nums md:text-[36px]">
                             {computedKpi.avg_farmer_price_per_kg > 0 ? (
-                                <CountUpValue value={computedKpi.avg_farmer_price_per_kg} format={formatAnimatedPrice} />
+                                <CountUpValue
+                                    value={computedKpi.avg_farmer_price_per_kg}
+                                    format={formatAnimatedPrice}
+                                />
                             ) : (
                                 'Belum tersedia'
                             )}
@@ -399,6 +405,7 @@ export default function Dashboard({
                                                     <button
                                                         type="button"
                                                         onClick={() => handleFollowUp(rep.id, 'ditindaklanjuti')}
+                                                        disabled={feedback.pending}
                                                         className="text-sm font-semibold text-[#5C6F2B] underline-offset-4 hover:underline"
                                                     >
                                                         Tindak lanjuti
@@ -407,6 +414,7 @@ export default function Dashboard({
                                                     <button
                                                         type="button"
                                                         onClick={() => handleFollowUp(rep.id, 'selesai')}
+                                                        disabled={feedback.pending}
                                                         className="text-sm font-semibold text-[#5C6F2B] underline-offset-4 hover:underline"
                                                     >
                                                         Tandai selesai
@@ -446,6 +454,7 @@ export default function Dashboard({
                                         <button
                                             type="button"
                                             onClick={() => handleFollowUp(rep.id, 'ditindaklanjuti')}
+                                            disabled={feedback.pending}
                                             className="text-sm font-semibold text-[#5C6F2B]"
                                         >
                                             Tindak lanjuti
@@ -468,7 +477,7 @@ export default function Dashboard({
                     </h2>
 
                     <div className="mt-5 grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-                        <div className="space-y-4 lg:col-span-8">
+                        <div ref={priceChartRef} className="space-y-4 lg:col-span-8">
                             <div className="grid grid-cols-12 items-center gap-3">
                                 <span className="col-span-3 text-sm font-medium text-[#232B14] sm:col-span-2">
                                     Petani
@@ -476,10 +485,11 @@ export default function Dashboard({
                                 <div className="col-span-6 sm:col-span-7">
                                     <div className="relative flex items-center">
                                         <motion.div
-                                            initial={{ width: 0 }}
-                                            whileInView={{ width: `${(farmerAvgDisplay / maxCompare) * 100}%` }}
-                                            viewport={{ once: true }}
-                                            transition={{ duration: 0.45, ease: ORGANIC_EASE }}
+                                            initial={false}
+                                            animate={{
+                                                width: showPrices ? `${(farmerAvgDisplay / maxCompare) * 100}%` : '0%',
+                                            }}
+                                            transition={reducedMotion ? { duration: 0 } : CHART_REVEAL}
                                             className="h-2 rounded-full bg-[#5C6F2B]"
                                         />
                                         <span className="-ml-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-[#F5EFE3] bg-[#5C6F2B]" />
@@ -497,10 +507,13 @@ export default function Dashboard({
                                 <div className="col-span-6 sm:col-span-7">
                                     <div className="relative flex items-center">
                                         <motion.div
-                                            initial={{ width: 0 }}
-                                            whileInView={{ width: `${(marketAvgDisplay / maxCompare) * 100}%` }}
-                                            viewport={{ once: true }}
-                                            transition={{ duration: 0.5, delay: 0.06, ease: ORGANIC_EASE }}
+                                            initial={false}
+                                            animate={{
+                                                width: showPrices ? `${(marketAvgDisplay / maxCompare) * 100}%` : '0%',
+                                            }}
+                                            transition={
+                                                reducedMotion ? { duration: 0 } : { ...CHART_REVEAL, delay: 0.24 }
+                                            }
                                             className="h-2 rounded-full bg-[#AE6026]"
                                         />
                                         <span className="-ml-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-[#F5EFE3] bg-[#AE6026]" />
@@ -516,7 +529,10 @@ export default function Dashboard({
                             <dt className="text-sm font-medium text-muted-olive">Estimasi panen</dt>
                             <dd className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                                 <span className="text-[clamp(1.875rem,3vw,2.625rem)] leading-tight font-semibold tracking-tight text-olive-dark tabular-nums">
-                                    <CountUpValue value={computedKpi.total_estimated_yield_ton} format={formatYieldTon} />
+                                    <CountUpValue
+                                        value={computedKpi.total_estimated_yield_ton}
+                                        format={formatYieldTon}
+                                    />
                                 </span>
                                 <span className="text-xs text-muted-olive">dari {computedKpi.total_fields} lahan</span>
                             </dd>
@@ -602,6 +618,7 @@ export default function Dashboard({
                     <button
                         type="button"
                         onClick={handleLoadSample}
+                        disabled={feedback.pending}
                         className="h-11 rounded-lg bg-[#5C6F2B] px-5 text-sm font-semibold text-[#F5EFE3]"
                     >
                         Muat data sampel

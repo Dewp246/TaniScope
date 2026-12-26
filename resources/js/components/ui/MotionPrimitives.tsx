@@ -3,6 +3,8 @@ import type { ReactNode, Ref } from 'react';
 import { AnimatePresence, MotionConfig, motion, useAnimate, useReducedMotion } from 'motion/react';
 
 export const ORGANIC_EASE = [0.22, 1, 0.36, 1] as const;
+export const CHART_VIEWPORT = { once: true, amount: 0.6 } as const;
+export const CHART_REVEAL = { duration: 1.2, delay: 0.12, ease: 'easeInOut' } as const;
 
 export function TaniMotionProvider({ children }: { children: ReactNode }) {
     return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
@@ -42,7 +44,11 @@ export function MenuToggleIcon({ open, className }: { open: boolean; className: 
         >
             <motion.path initial={false} animate={{ d: open ? 'M6 6 L18 18' : 'M4 6 L20 6' }} transition={transition} />
             <motion.path initial={false} d="M4 12 L20 12" animate={{ opacity: open ? 0 : 1 }} transition={transition} />
-            <motion.path initial={false} animate={{ d: open ? 'M6 18 L18 6' : 'M4 18 L20 18' }} transition={transition} />
+            <motion.path
+                initial={false}
+                animate={{ d: open ? 'M6 18 L18 6' : 'M4 18 L20 18' }}
+                transition={transition}
+            />
         </svg>
     );
 }

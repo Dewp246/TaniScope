@@ -6,6 +6,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { UserInfo } from '../types/taniscope';
 import { getDemoUser, setDemoUser } from '../lib/demoSession';
 import { BrandLogo } from '../components/ui/BrandLogo';
+import { MutationToast } from '../components/ui/MutationToast';
+import type { useMutationFeedback } from '../lib/inertiaMutationErrors';
 import { MenuToggleIcon, ORGANIC_EASE, TaniMotionProvider } from '../components/ui/MotionPrimitives';
 
 interface SharedPageProps {
@@ -24,6 +26,7 @@ interface AppLayoutProps {
     user?: UserInfo | null;
     children: ReactNode;
     fullHeight?: boolean;
+    feedback?: Pick<ReturnType<typeof useMutationFeedback>, 'notice' | 'clear'>;
 }
 
 function getInitials(name: string): string {
@@ -34,7 +37,7 @@ function getInitials(name: string): string {
     return name.slice(0, 2).toUpperCase();
 }
 
-export function AppLayout({ activeNav, user: propUser, children, fullHeight = false }: AppLayoutProps) {
+export function AppLayout({ activeNav, user: propUser, children, fullHeight = false, feedback }: AppLayoutProps) {
     const { props } = usePage<SharedPageProps>();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -274,18 +277,19 @@ export function AppLayout({ activeNav, user: propUser, children, fullHeight = fa
                     </AnimatePresence>
                 </header>
 
-                {props.flash?.success && (
+                {!feedback && props.flash?.success && (
                     <div className="border-b border-[#5C6F2B]/30 bg-[#E5EBD8] px-4 py-2 text-center text-sm font-medium text-[#232B14]">
                         {props.flash.success}
                     </div>
                 )}
-                {props.flash?.error && (
+                {!feedback && props.flash?.error && (
                     <div className="border-b border-[#C94A38]/30 bg-[#F9E4E0] px-4 py-2 text-center text-sm font-medium text-[#7A3023]">
                         {props.flash.error}
                     </div>
                 )}
 
                 <main className={fullHeight ? 'min-h-0 flex-1' : 'flex-1'}>{children}</main>
+                {feedback && <MutationToast notice={feedback.notice} onDismiss={feedback.clear} />}
             </div>
         </TaniMotionProvider>
     );

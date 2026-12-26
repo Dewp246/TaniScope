@@ -79,6 +79,7 @@ interface MapSidePanelProps {
     pinDraft: { field_id: number | string; lat: number; lng: number } | null;
     submitting: boolean;
     formError: string | null;
+    onInvalidInput: () => void;
     onClose: () => void;
     onChangeView: (view: MapPanelView) => void;
     onSelectField: (field: FieldItem) => void;
@@ -131,6 +132,7 @@ export function MapSidePanel({
     pinDraft,
     submitting,
     formError,
+    onInvalidInput,
     onClose,
     onChangeView,
     onSelectField,
@@ -230,7 +232,12 @@ export function MapSidePanel({
     if (view === 'create' || view === 'edit') {
         const isEdit = view === 'edit';
         return (
-            <form onSubmit={onSubmitField} className="flex h-full flex-col">
+            <form
+                onSubmit={onSubmitField}
+                onInvalid={onInvalidInput}
+                aria-busy={submitting}
+                className="flex h-full flex-col"
+            >
                 <div className="flex items-start justify-between border-b border-[#D8C9A8] px-6 py-5">
                     <div>
                         <h2 className="font-serif text-[28px] leading-[1.15] tracking-[-0.02em] text-[#232B14]">
@@ -252,7 +259,7 @@ export function MapSidePanel({
                     </button>
                 </div>
 
-                <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                <div className="mx-auto w-full max-w-lg flex-1 space-y-4 overflow-y-auto px-6 py-5">
                     <div className="flex items-baseline justify-between rounded-xl bg-[#EDE6D4] px-4 py-3">
                         <span className="text-sm text-charcoal/85">Luas terhitung</span>
                         <span className="text-[22px] font-bold text-[#5C6F2B] tabular-nums">
@@ -261,10 +268,7 @@ export function MapSidePanel({
                     </div>
 
                     {formError && (
-                        <div
-                            role="alert"
-                            className="rounded-lg border border-[#C94A38]/40 bg-[#F9E4E0] p-3 text-xs font-medium text-[#7A3023]"
-                        >
+                        <div className="rounded-lg border border-[#C94A38]/40 bg-[#F9E4E0] p-3 text-xs font-medium text-[#7A3023]">
                             {formError}
                         </div>
                     )}
@@ -292,7 +296,7 @@ export function MapSidePanel({
                             id="field-region"
                             value={fieldDraft.region}
                             onChange={(e) => onChangeDraft({ ...fieldDraft, region: e.target.value })}
-                            className="h-11 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
+                            className="form-select h-11 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
                         >
                             {REGIONS.map((reg) => (
                                 <option key={reg} value={reg}>
@@ -317,7 +321,7 @@ export function MapSidePanel({
                                     estimated_yield_ton: suggestYieldTon(nextCommodity, fieldDraft.area_ha),
                                 });
                             }}
-                            className="h-11 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
+                            className="form-select h-11 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
                         >
                             {COMMODITIES.map((c) => (
                                 <option key={c} value={c}>
@@ -429,6 +433,8 @@ export function MapSidePanel({
                     e.preventDefault();
                     onSubmitReport({ issue_type: issueType, severity, notes });
                 }}
+                onInvalid={onInvalidInput}
+                aria-busy={submitting}
                 className="flex h-full flex-col"
             >
                 <div className="flex items-start justify-between border-b border-[#D8C9A8] px-6 py-5">
@@ -471,14 +477,17 @@ export function MapSidePanel({
                     </div>
 
                     <div>
-                        <label htmlFor={`${reportFormId}-issue`} className="mb-1.5 block text-sm font-semibold text-[#232B14]">
+                        <label
+                            htmlFor={`${reportFormId}-issue`}
+                            className="mb-1.5 block text-sm font-semibold text-[#232B14]"
+                        >
                             Jenis masalah
                         </label>
                         <select
                             id={`${reportFormId}-issue`}
                             value={issueType}
                             onChange={(e) => setIssueType(e.target.value as IssueType)}
-                            className="h-12 w-full rounded-lg border border-[#878874] bg-[#F8F2E7] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
+                            className="form-select h-12 w-full rounded-lg border border-[#878874] bg-[#F8F2E7] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
                         >
                             <option value="genangan">Genangan</option>
                             <option value="hama">Hama</option>
@@ -491,7 +500,11 @@ export function MapSidePanel({
                         <p id={`${reportFormId}-severity`} className="mb-2 text-sm font-semibold text-charcoal">
                             Tingkat keparahan
                         </p>
-                        <div role="group" aria-labelledby={`${reportFormId}-severity`} className="relative isolate grid grid-cols-3 rounded-xl bg-ivory-soft p-1">
+                        <div
+                            role="group"
+                            aria-labelledby={`${reportFormId}-severity`}
+                            className="relative isolate grid grid-cols-3 rounded-xl bg-ivory-soft p-1"
+                        >
                             <motion.span
                                 aria-hidden="true"
                                 initial={false}
@@ -520,7 +533,10 @@ export function MapSidePanel({
                     </div>
 
                     <div>
-                        <label htmlFor={`${reportFormId}-notes`} className="mb-1.5 block text-sm font-semibold text-[#232B14]">
+                        <label
+                            htmlFor={`${reportFormId}-notes`}
+                            className="mb-1.5 block text-sm font-semibold text-[#232B14]"
+                        >
                             Catatan
                         </label>
                         <textarea
@@ -898,7 +914,11 @@ export function MapSidePanel({
                                             <span className="text-base font-semibold text-charcoal">
                                                 {ISSUE_LABELS[rep.issue_type]}
                                             </span>
-                                            <StatusIndicator status={rep.status} dotSize={7} className="font-semibold!" />
+                                            <StatusIndicator
+                                                status={rep.status}
+                                                dotSize={7}
+                                                className="font-semibold!"
+                                            />
                                         </span>
                                         <span className="mt-0.5 block text-xs text-charcoal/85">
                                             Keparahan {SEVERITY_LABELS[rep.severity].toLowerCase()}

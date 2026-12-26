@@ -5,10 +5,11 @@ import { BarChart3, ChevronDown, Edit3, Plus, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { FadeRise, ModalShell, ORGANIC_EASE, useFilterTransition } from '../components/ui/MotionPrimitives';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
-import { COMMODITIES, DEMO_USERS, REGIONS, SAMPLE_MARKET_PRICES } from '../data/sampleData';
+import { COMMODITIES, DEMO_USERS, REGIONS } from '../data/sampleData';
 import { AppLayout } from '../layouts/AppLayout';
 import { getDemoPrices, getDemoUser, saveDemoPrices } from '../lib/demoSession';
 import { formatDateTimeWib, formatNumberId } from '../lib/formatters';
+import { useMutationFeedback } from '../lib/inertiaMutationErrors';
 import type { Commodity, MarketPriceItem, StockStatus, UserInfo } from '../types/taniscope';
 
 interface PricesPageProps {
@@ -19,9 +20,9 @@ interface PriceFormState {
     id: number | string | null;
     commodity: Commodity;
     region: string;
-    avg_farmer_price: number;
-    market_price: number;
-    het_price: number;
+    avg_farmer_price: string;
+    market_price: string;
+    het_price: string;
     stock_status: StockStatus;
 }
 
@@ -29,11 +30,10 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
     const pageProps = usePage<{ auth?: { user: UserInfo | null } }>().props;
     const activeUser: UserInfo = pageProps.auth?.user ?? getDemoUser() ?? DEMO_USERS.admin;
     const isAdmin = activeUser.role === 'admin';
-    const isUsingSampleData = !propPrices;
+    const isUsingSampleData = propPrices === undefined;
 
-    const [prices, setPrices] = useState<MarketPriceItem[]>(() =>
-        propPrices && propPrices.length > 0 ? propPrices : getDemoPrices() || SAMPLE_MARKET_PRICES,
-    );
+    const [demoPrices, setDemoPrices] = useState(getDemoPrices);
+    const prices = propPrices ?? demoPrices;
 
     const availableRegions = useMemo(() => {
         const set = new Set<string>(REGIONS);
@@ -41,24 +41,29 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
         return Array.from(set);
     }, [prices]);
 
-    const [regionFilter, setRegionFilter] = useState<string>(availableRegions[0] ?? 'Lohbener, Indramayu');
+    const [preferredRegion, setRegionFilter] = useState(availableRegions[0]);
+    const regionFilter = availableRegions.includes(preferredRegion) ? preferredRegion : availableRegions[0];
     const [commodityFilter, setCommodityFilter] = useState<string>('Semua');
     const filterKey = `${regionFilter}:${commodityFilter}`;
     const tableTransition = useFilterTransition<HTMLTableSectionElement>(filterKey);
     const cardsTransition = useFilterTransition<HTMLDivElement>(filterKey);
     const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-    const [submitting, setSubmitting] = useState<boolean>(false);
-    const [savedToast, setSavedToast] = useState<string | null>(null);
+    const feedback = useMutationFeedback();
+    const submitting = feedback.pending;
     const [deleteTarget, setDeleteTarget] = useState<MarketPriceItem | null>(null);
     const [formError, setFormError] = useState<string | null>(null);
+    const showInputError = (message: string) => {
+        setFormError(message);
+        feedback.error(message);
+    };
 
     const [formState, setFormState] = useState<PriceFormState>({
         id: null,
         commodity: 'Padi',
         region: regionFilter,
-        avg_farmer_price: 6500,
-        market_price: 7300,
-        het_price: 0,
+        avg_farmer_price: '6500',
+        market_price: '7300',
+        het_price: '0',
         stock_status: 'surplus',
     });
 
@@ -70,7 +75,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
         });
     }, [commodityFilter, prices, regionFilter]);
 
-    const latestUpdated = filteredRows[0]?.recorded_at ?? '2026-12-25T08:00:00+07:00';
+    const latestUpdated = filteredRows[0]?.recorded_at;
 
     const openCreateDrawer = () => {
         setFormError(null);
@@ -78,9 +83,9 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
             id: null,
             commodity: commodityFilter === 'Semua' ? 'Padi' : (commodityFilter as Commodity),
             region: regionFilter,
-            avg_farmer_price: 6500,
-            market_price: 7300,
-            het_price: 0,
+            avg_farmer_price: '6500',
+            market_price: '7300',
+            het_price: '0',
             stock_status: 'aman',
         });
         setDrawerOpen(true);
@@ -92,9 +97,9 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
             id: item.id,
             commodity: item.commodity,
             region: item.region,
-            avg_farmer_price: item.avg_farmer_price,
-            market_price: item.market_price,
-            het_price: item.het_price,
+            avg_farmer_price: String(item.avg_farmer_price),
+            market_price: String(item.market_price),
+            het_price: String(item.het_price),
             stock_status: item.stock_status,
         });
         setDrawerOpen(true);
@@ -102,84 +107,93 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
 
     const handleSubmitPrice = (e: FormEvent) => {
         e.preventDefault();
+        if (submitting) return;
         setFormError(null);
 
-        if (formState.avg_farmer_price < 0 || formState.market_price < 0 || formState.het_price < 0) {
-            setFormError('Nilai harga harus berupa rupiah bulat nonnegatif.');
+        const pricesToSave = {
+            avg_farmer_price: Number(formState.avg_farmer_price),
+            market_price: Number(formState.market_price),
+            het_price: Number(formState.het_price || '0'),
+        };
+
+        if (
+            formState.avg_farmer_price === '' ||
+            formState.market_price === '' ||
+            Object.values(pricesToSave).some((value) => !Number.isInteger(value) || value < 0)
+        ) {
+            showInputError('Nilai harga harus berupa rupiah bulat nonnegatif.');
             return;
         }
 
         const payload = {
             commodity: formState.commodity,
             region: formState.region,
-            avg_farmer_price: Math.round(formState.avg_farmer_price),
-            market_price: Math.round(formState.market_price),
-            het_price: Math.round(formState.het_price),
+            ...pricesToSave,
             stock_status: formState.stock_status,
         };
 
-        setSubmitting(true);
-
-        const applyLocally = () => {
-            const nowIso = new Date().toISOString();
-            if (formState.id !== null) {
-                const next = prices.map((p) =>
-                    String(p.id) === String(formState.id)
-                        ? { ...p, ...payload, updated_by: activeUser.id, recorded_at: nowIso }
-                        : p,
-                );
-                setPrices(next);
-                saveDemoPrices(next);
-            } else {
-                const created: MarketPriceItem = {
-                    id: Date.now(),
-                    ...payload,
-                    updated_by: activeUser.id,
-                    recorded_at: nowIso,
-                };
-                const next = [created, ...prices];
-                setPrices(next);
-                saveDemoPrices(next);
-            }
+        const editingId = formState.id;
+        const successMessage =
+            editingId === null ? 'Harga komoditas berhasil ditambahkan.' : 'Harga komoditas berhasil diperbarui.';
+        const afterSave = () => {
             setRegionFilter(payload.region);
+            setCommodityFilter((filter) => (filter === 'Semua' ? filter : payload.commodity));
             setDrawerOpen(false);
-            setSavedToast(`Harga ${payload.commodity} (${payload.region}) berhasil diperbarui.`);
         };
 
-        if (formState.id !== null) {
-            router.put(`/prices/${formState.id}`, payload, {
-                onFinish: () => setSubmitting(false),
-                onSuccess: () => {
-                    setDrawerOpen(false);
-                    setSavedToast(`Harga ${payload.commodity} (${payload.region}) berhasil diperbarui.`);
-                },
-                onError: () => applyLocally(),
-            });
+        if (isUsingSampleData) {
+            const recorded_at = new Date().toISOString();
+            const entry = { ...payload, updated_by: activeUser.id, recorded_at };
+            const next =
+                editingId === null
+                    ? [{ id: Date.now(), ...entry }, ...prices]
+                    : prices.map((price) => (String(price.id) === String(editingId) ? { ...price, ...entry } : price));
+            setDemoPrices(next);
+            saveDemoPrices(next);
+            afterSave();
+            feedback.success(successMessage);
+            return;
+        }
+
+        const options = feedback.visit(
+            {
+                pending: editingId === null ? 'Menyimpan harga baru…' : 'Menyimpan perubahan harga…',
+                success: successMessage,
+                error: 'Harga belum berhasil disimpan. Coba lagi.',
+            },
+            afterSave,
+            setFormError,
+        );
+        if (editingId === null) {
+            router.post('/prices', payload, options);
         } else {
-            router.post('/prices', payload, {
-                onFinish: () => setSubmitting(false),
-                onSuccess: () => {
-                    setDrawerOpen(false);
-                    setSavedToast(`Harga ${payload.commodity} (${payload.region}) berhasil ditambahkan.`);
-                },
-                onError: () => applyLocally(),
-            });
+            router.put(`/prices/${editingId}`, payload, options);
         }
     };
 
     const handleConfirmDelete = () => {
-        if (!deleteTarget) return;
+        if (!deleteTarget || submitting) return;
         const target = deleteTarget;
         setDeleteTarget(null);
+        setFormError(null);
+        const successMessage = `Entri harga ${target.commodity} (${target.region}) berhasil dihapus.`;
 
-        router.delete(`/prices/${target.id}`, {
-            onError: () => {
-                const next = prices.filter((p) => String(p.id) !== String(target.id));
-                setPrices(next);
-                saveDemoPrices(next);
-                setSavedToast(`Entri harga ${target.commodity} (${target.region}) dihapus.`);
-            },
-        });
+        if (isUsingSampleData) {
+            const next = prices.filter((price) => String(price.id) !== String(target.id));
+            setDemoPrices(next);
+            saveDemoPrices(next);
+            feedback.success(successMessage);
+            return;
+        }
+
+        router.delete(
+            `/prices/${target.id}`,
+            feedback.visit({
+                pending: 'Menghapus harga komoditas…',
+                success: successMessage,
+                error: 'Harga belum berhasil dihapus. Coba lagi.',
+            }),
+        );
     };
 
     if (!isAdmin) {
@@ -211,7 +225,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
     }
 
     return (
-        <AppLayout activeNav="prices" user={activeUser}>
+        <AppLayout activeNav="prices" user={activeUser} feedback={feedback}>
             <Head title="Kelola harga — TaniScope" />
 
             <div className="mx-auto max-w-[1440px] px-4 py-8 md:px-20 md:py-10">
@@ -223,8 +237,9 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                 Kelola harga
                             </h1>
                             <p className="mt-1.5 text-sm text-[#5E6452]">
-                                {regionFilter} {isUsingSampleData ? '· Data contoh ' : ''}· Diperbarui{' '}
-                                {formatDateTimeWib(latestUpdated)}
+                                {regionFilter}
+                                {isUsingSampleData && ' · Data contoh'}
+                                {latestUpdated && ` · Diperbarui ${formatDateTimeWib(latestUpdated)}`}
                             </p>
                         </div>
 
@@ -292,21 +307,8 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                 </div>
                             </label>
                         </div>
-
                     </div>
                 </FadeRise>
-
-                {savedToast && (
-                    <div
-                        role="status"
-                        className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#5C6F2B]/35 bg-[#E5EBD8] px-4 py-3 text-sm text-[#232B14]"
-                    >
-                        <span>{savedToast}</span>
-                        <Link href="/" className="font-semibold text-[#5C6F2B] underline underline-offset-4">
-                            Lihat di beranda →
-                        </Link>
-                    </div>
-                )}
 
                 {/* Desktop Table (matching FigCraft FRAME 1129) */}
                 <FadeRise delay={0.08} className="mt-7 hidden overflow-hidden md:block">
@@ -448,6 +450,8 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                             exit={{ x: '100%' }}
                             transition={{ duration: 0.22, ease: ORGANIC_EASE }}
                             onSubmit={handleSubmitPrice}
+                            onInvalid={() => showInputError('Periksa kolom harga yang ditandai sebelum menyimpan.')}
+                            aria-busy={submitting}
                             className="flex h-full w-full flex-col bg-[#F5EFE3] shadow-2xl sm:max-w-[492px]"
                         >
                             <div className="flex items-center justify-between border-b border-[#D8C9A8] px-6 py-5">
@@ -466,10 +470,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
 
                             <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
                                 {formError && (
-                                    <div
-                                        role="alert"
-                                        className="rounded-lg border border-[#C94A38]/40 bg-[#F9E4E0] p-3 text-xs font-medium text-[#7A3023]"
-                                    >
+                                    <div className="rounded-lg border border-[#C94A38]/40 bg-[#F9E4E0] p-3 text-xs font-medium text-[#7A3023]">
                                         {formError}
                                     </div>
                                 )}
@@ -487,7 +488,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                         onChange={(e) =>
                                             setFormState({ ...formState, commodity: e.target.value as Commodity })
                                         }
-                                        className="h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
+                                        className="form-select h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
                                     >
                                         {COMMODITIES.map((c) => (
                                             <option key={c} value={c}>
@@ -508,7 +509,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                         id="price-region"
                                         value={formState.region}
                                         onChange={(e) => setFormState({ ...formState, region: e.target.value })}
-                                        className="h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
+                                        className="form-select h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
                                     >
                                         {availableRegions.map((reg) => (
                                             <option key={reg} value={reg}>
@@ -536,7 +537,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                             onChange={(e) =>
                                                 setFormState({
                                                     ...formState,
-                                                    avg_farmer_price: Number(e.target.value),
+                                                    avg_farmer_price: e.target.value,
                                                 })
                                             }
                                             className="h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] tabular-nums focus:border-[#5C6F2B] focus:outline-none"
@@ -559,7 +560,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                             onChange={(e) =>
                                                 setFormState({
                                                     ...formState,
-                                                    market_price: Number(e.target.value),
+                                                    market_price: e.target.value,
                                                 })
                                             }
                                             className="h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] tabular-nums focus:border-[#5C6F2B] focus:outline-none"
@@ -584,7 +585,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                         onChange={(e) =>
                                             setFormState({
                                                 ...formState,
-                                                het_price: Number(e.target.value),
+                                                het_price: e.target.value,
                                             })
                                         }
                                         className="h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] tabular-nums focus:border-[#5C6F2B] focus:outline-none"
@@ -610,7 +611,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                                                 stock_status: e.target.value as StockStatus,
                                             })
                                         }
-                                        className="h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
+                                        className="form-select h-12 w-full rounded-lg border border-[#8D8C78] bg-[#F0E9DA] px-3.5 text-[15px] text-[#232B14] focus:border-[#5C6F2B] focus:outline-none"
                                     >
                                         <option value="surplus">Surplus</option>
                                         <option value="aman">Aman</option>
@@ -667,6 +668,7 @@ export default function Prices({ market_prices: propPrices }: PricesPageProps) {
                     <button
                         type="button"
                         onClick={handleConfirmDelete}
+                        disabled={submitting}
                         className="h-11 rounded-lg bg-[#C94A38] px-5 text-sm font-semibold text-[#F5EFE3]"
                     >
                         Hapus harga

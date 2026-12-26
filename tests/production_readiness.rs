@@ -20,6 +20,27 @@ fn trusted_hosts_helper_extracts_app_host_subdomain_and_loopback() {
     assert!(empty_hosts.contains(&"127.0.0.1".to_string()));
     assert!(empty_hosts.contains(&"localhost".to_string()));
     assert!(!empty_hosts.iter().any(|h| h.starts_with("*.")));
+
+    let ipv6_hosts = app::trusted_hosts_for_app_url("http://[::1]:8000");
+    assert!(ipv6_hosts.contains(&"[::1]".to_string()));
+    assert!(!ipv6_hosts.contains(&"::1".to_string()));
+    assert!(!ipv6_hosts.iter().any(|h| h.starts_with("*.")));
+
+    for bad_url in [
+        "*",
+        "https://*",
+        "https://*.taniscope.example.com",
+        "http://[broken",
+        "https://not a url",
+        "https://bad..example.com",
+    ] {
+        let hosts = app::trusted_hosts_for_app_url(bad_url);
+        assert_eq!(
+            hosts,
+            vec!["127.0.0.1".to_string(), "localhost".to_string()],
+            "malformed/wildcard APP_URL `{bad_url}` must fall back safely to loopback hosts only"
+        );
+    }
 }
 
 #[tokio::test]

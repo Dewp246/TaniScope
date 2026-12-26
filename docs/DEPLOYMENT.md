@@ -137,7 +137,7 @@ docker exec taniscope /app/taniscope key:generate --show
 
 # 2. Jalankan migrasi 5 tabel + seed akun demo & 15 petak Indramayu (idempoten):
 docker exec taniscope /app/taniscope migrate --force
-docker exec taniscope /app/taniscope db:seed
+docker exec taniscope /app/taniscope db:seed --force
 ```
 
 > **Peringatan Port Supabase:** Gunakan connection string **Session Pooler (`:5432`)**, **BUKAN** Transaction Pooler (`:6543`), karena driver SQL Rust memakai *prepared statements*.

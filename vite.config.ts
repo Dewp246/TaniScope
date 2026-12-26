@@ -34,7 +34,7 @@ export default defineConfig(({ isSsrBuild }) => ({
                           groups: [
                               {
                                   name: 'vendor-map',
-                                  test: /node_modules\/(leaflet|leaflet-draw|@turf\/area|@turf\/centroid)/,
+                                  test: /node_modules\/(leaflet\/|@turf\/area\/|@turf\/centroid\/)/,
                                   priority: 30,
                               },
                               {

@@ -280,6 +280,9 @@ async fn invalid_or_dangling_scouting_sample_json_falls_back_or_skips_safely(
     let _ = std::fs::remove_dir_all(&temp_invalid);
     assert_eq!(summary_invalid.fields_created, 1);
     assert_eq!(summary_invalid.market_prices_created, 1);
+    assert_eq!(summary_invalid.scouting_reports_created, 1);
+    let fallback_report = ScoutingReport::query().first_or_fail().await?;
+    assert_ne!(fallback_report.issue_type, "meteor");
 
     // Case 2: valid enum but dangling field_id skips cleanly without FK error
     let temp_dangling =
@@ -307,6 +310,149 @@ async fn invalid_or_dangling_scouting_sample_json_falls_back_or_skips_safely(
     let summary_dangling = seed_sample_dataset_from_dir(&admin, &temp_dangling).await?;
     let _ = std::fs::remove_dir_all(&temp_dangling);
     assert_eq!(summary_dangling.scouting_reports_created, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn demo_seed_with_reset_true_wipes_dirty_data_and_preserves_users(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    // Empty JSON body `{}` stays backward-compatible (additive)
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+
+    let petani = User::query()
+        .filter(User::email.eq("petani@taniscope.id"))
+        .first_or_fail()
+        .await?;
+
+    let _dirty_field = laravel::model::create!(Field::factory() {
+        user: &petani,
+        name: "Lahan Uji Kotor",
+    })
+    .await?;
+    let _dirty_price = laravel::model::create!(MarketPrice::factory() {
+        region: "Pasar Kotor",
+    })
+    .await?;
+    let mut first_report = ScoutingReport::query().first_or_fail().await?;
+    laravel::model::update!(first_report {
+        status: "selesai",
+    })
+    .await?;
+
+    // Non-admin with reset:true must get 403 and MUST NOT delete anything
+    app.post("/demo/seed")
+        .acting_as(&petani)
+        .json(json!({ "reset": true }))
+        .await
+        .assert_status(403);
+    app.assert_database_has("fields", json!({ "name": "Lahan Uji Kotor" }))
+        .await;
+
+    // Blank reset: "" must also stay backward-compatible (treated as false)
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .json(json!({ "reset": "" }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("fields", json!({ "name": "Lahan Uji Kotor" }))
+        .await;
+
+    // Admin with reset:true wipes dirty data and restores pristine 15/5/12/15 sample dataset
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .json(json!({ "reset": true }))
+        .await
+        .assert_redirect();
+
+    app.assert_database_missing("fields", json!({ "name": "Lahan Uji Kotor" }))
+        .await;
+    app.assert_database_missing("market_prices", json!({ "region": "Pasar Kotor" }))
+        .await;
+    app.assert_database_count("fields", 15).await;
+    app.assert_database_count("scouting_reports", 5).await;
+    app.assert_database_count("weather_cache", 15).await;
+    app.assert_database_count("market_prices", 12).await;
+
+    // Users must be preserved
+    app.assert_database_has("users", json!({ "email": admin.email }))
+        .await;
+    app.assert_database_has("users", json!({ "email": "petani@taniscope.id" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn demo_reset_console_command_resets_dataset_cleanly(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    let petani = User::query()
+        .filter(User::email.eq("petani@taniscope.id"))
+        .first_or_fail()
+        .await?;
+    let _dirty_field = laravel::model::create!(Field::factory() {
+        user: &petani,
+        name: "Lahan CLI Kotor",
+    })
+    .await?;
+
+    app.command("demo:reset --force")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("15");
+
+    app.assert_database_missing("fields", json!({ "name": "Lahan CLI Kotor" }))
+        .await;
+    app.assert_database_count("fields", 15).await;
+    app.assert_database_count("scouting_reports", 5).await;
+    app.assert_database_count("weather_cache", 15).await;
+    app.assert_database_count("market_prices", 12).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn demo_reset_rolls_back_atomically_if_seeding_fails(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    let mut bogus_admin = admin.clone();
+    bogus_admin.id = 999_999_999;
+
+    let result = app::actions::demo_seed::reset_and_seed_sample_dataset_from_dir(
+        &bogus_admin,
+        std::path::Path::new("database/data"),
+    )
+    .await;
+    assert!(
+        result.is_err(),
+        "reset with nonexistent updated_by admin must fail with FK error"
+    );
+
+    // Transaction rollback must keep all previously committed demo data intact
+    app.assert_database_count("fields", 15).await;
+    app.assert_database_count("scouting_reports", 5).await;
+    app.assert_database_count("weather_cache", 15).await;
+    app.assert_database_count("market_prices", 12).await;
 
     Ok(())
 }

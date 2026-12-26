@@ -138,6 +138,10 @@ docker exec taniscope /app/taniscope key:generate --show
 # 2. Jalankan migrasi 5 tabel + seed akun demo & 15 petak Indramayu (idempoten):
 docker exec taniscope /app/taniscope migrate --force
 docker exec taniscope /app/taniscope db:seed --force
+
+# 3. Menjelang penjurian (opsional): reset bersih pasca latihan & panaskan cuaca live Open-Meteo:
+docker exec taniscope /app/taniscope demo:reset --force
+docker exec taniscope /app/taniscope weather:warm --force
 ```
 
 > **Peringatan Port Supabase:** Gunakan connection string **Session Pooler (`:5432`)**, **BUKAN** Transaction Pooler (`:6543`), karena driver SQL Rust memakai *prepared statements*.
@@ -149,5 +153,5 @@ docker exec taniscope /app/taniscope db:seed --force
 - [ ] Container berjalan dengan `restart: unless-stopped` dan status `healthy` (`GET /up` → `200`).
 - [ ] Akses URL publik HTTPS dari jaringan lain (HP / kuota seluler) untuk memastikan tunnel normal.
 - [ ] Uji 2 tombol **Quick Demo Login** (`Demo Petani` → `/map` dan `Demo Admin / Penyuluh` → `/dashboard`).
-- [ ] Pastikan 15 poligon sampel Indramayu, 5 laporan scouting, 12 data harga pasar, dan 15 cache cuaca sudah terisi di Supabase.
+- [ ] Jalankan `demo:reset --force` lalu `weather:warm --force` 1 jam sebelum presentasi agar 15 petak Indramayu bersih dan cuaca Open-Meteo real-time siap ditampilkan.
 - [ ] Rekam **video demo cadangan** berdurasi 3–5 menit sebagai antisipasi jika listrik/internet rumah bermasalah saat presentasi.

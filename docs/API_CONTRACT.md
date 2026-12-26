@@ -13,19 +13,19 @@ Dokumen ini mengunci nama route, format request, struktur *Inertia props*, dan i
 | `GET` | `/` | Publik (`guest`, `petani`, `admin`) | Inertia page `Home` — peta publik (*read-only*) & tabel transparansi harga. |
 | `GET` | `/login` | Publik | Inertia page `Login` — form login + 2 tombol *Quick Demo Login*. |
 | `POST` | `/login` | Publik | Autentikasi email + password, redirect ke `/map`. |
-| `POST` | `/login/demo` | Publik | Demo login 1-klik (`{ role: "petani" \| "admin" }`), redirect `petani` ke `/map` dan `admin` ke `/dashboard`. |
+| `POST` | `/login/demo` | Publik | Demo login 1-klik (`{ role: "petani" \| "admin" }`), redirect `petani` ke `/map` dan `admin` ke `/dashboard` (*throttle 20/menit*). |
 | `GET` | `/register` | Publik | Inertia page `Register` — registrasi akun baru (default role `'petani'`). |
-| `POST` | `/register` | Publik | Simpan user baru & auto-login, redirect ke `/map`. |
+| `POST` | `/register` | Publik | Simpan user baru & auto-login, redirect ke `/map` (*throttle 10/menit*). |
 | `POST` | `/logout` | Auth | Akhiri sesi, redirect ke `/`. |
 | `GET` | `/map` | `petani`, `admin` | Inertia page `Map` — WebGIS Workspace utama ala OneSoil. |
 | `POST` | `/fields` | `petani`, `admin` | Buat lahan baru (`F-01`), kembalikan redirect/flash sukses. |
 | `PUT` | `/fields/{id}` | Pemilik / `admin` | Update data/poligon lahan. |
 | `DELETE` | `/fields/{id}` | Pemilik / `admin` | Hapus lahan (beserta scouting & weather cache via cascade). |
-| `GET` | `/fields/{id}/weather` | Pemilik / `admin` | JSON `WeatherCacheItem` (ambil cache atau refresh Open-Meteo jika kedaluwarsa). |
+| `GET` | `/fields/{id}/weather` | Pemilik / `admin` | JSON `WeatherCacheItem` (ambil cache 6 jam atau refresh Open-Meteo; tambahkan `?refresh=1` untuk paksa fetch live). |
 | `POST` | `/fields/{id}/scouting` | Pemilik / `admin` | Simpan pin *Field Scouting* (`F-04`) + hitung `recommendation` & refresh status lahan. |
 | `PATCH` | `/scouting/{id}/status` | `admin` | Update status laporan (`open` \| `ditindaklanjuti` \| `selesai`) + refresh status lahan. |
 | `GET` | `/dashboard` | `petani`, `admin` | Inertia page `Dashboard` — KPI cards, grafik Recharts, tabel scouting (`F-05`, `F-07`). |
-| `POST` | `/demo/seed` | `admin` | Muat 10–15 poligon sawah sampel + scouting + weather fallback + harga (`F-06`). |
+| `POST` | `/demo/seed` | `admin` | Muat 15 poligon sawah sampel + scouting + cuaca + harga (`F-06`); opsional `{ "reset": true }` untuk reset bersih (*throttle 5/menit*). |
 | `GET` | `/prices` | `admin` | Inertia page `Prices` — manajemen CRUD `market_prices` (`F-08`). |
 | `POST` | `/prices` | `admin` | Tambah entri harga pasar & HET baru. |
 | `PUT` | `/prices/{id}` | `admin` | Perbarui entri harga pasar & HET. |

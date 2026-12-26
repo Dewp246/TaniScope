@@ -290,3 +290,166 @@ async fn weather_warnings_preserve_day_alignment_on_nulls_and_reject_incomplete_
 
     Ok(())
 }
+
+#[laravel::test]
+async fn weather_endpoint_supports_force_refresh_query_and_preserves_cache_on_upstream_error(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+    let _seed_cache = laravel::model::create!(WeatherCache {
+        field_id: field.id,
+        payload_json: json!({
+            "source": "fallback",
+            "latitude": field.centroid_lat,
+            "longitude": field.centroid_lng,
+            "timezone": "Asia/Jakarta",
+            "daily": {
+                "time": ["2026-12-26"],
+                "temperature_2m_max": [31.0],
+                "temperature_2m_min": [24.0],
+                "precipitation_sum": [5.0],
+                "wind_gusts_10m_max": [18.0]
+            }
+        }),
+        has_warning: false,
+        warning_message: None::<String>,
+        fetched_at: laravel::now(),
+    })
+    .await?;
+
+    {
+        let http = client::fake().with(
+            "api.open-meteo.com/*",
+            sample_open_meteo_response(
+                [60.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+                [31.0; 7],
+                [18.0; 7],
+            ),
+        );
+
+        let cached = app
+            .get(format!("/fields/{}/weather", field.id))
+            .acting_as(&petani)
+            .header("Accept", "application/json")
+            .await;
+        cached.assert_ok();
+        let cached_body: serde_json::Value = cached.json();
+        assert_eq!(cached_body["payload_json"]["source"], "fallback");
+        http.assert_sent_count(0);
+
+        let refreshed = app
+            .get(format!("/fields/{}/weather?refresh=1", field.id))
+            .acting_as(&petani)
+            .header("Accept", "application/json")
+            .await;
+        refreshed.assert_ok();
+        let body: serde_json::Value = refreshed.json();
+        assert_eq!(body["payload_json"]["source"], "open-meteo");
+        assert_eq!(body["has_warning"], true);
+        http.assert_sent_count(1);
+    }
+
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "waspada");
+
+    {
+        let http = client::fake().with("api.open-meteo.com/*", client::response().status(500));
+        let failed_refresh = app
+            .get(format!("/fields/{}/weather?refresh=true", field.id))
+            .acting_as(&petani)
+            .header("Accept", "application/json")
+            .await;
+        failed_refresh.assert_ok();
+        let body: serde_json::Value = failed_refresh.json();
+        assert_eq!(body["payload_json"]["source"], "open-meteo");
+        assert_eq!(body["has_warning"], true);
+        http.assert_sent_count(1);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn weather_warm_console_command_fetches_live_weather_and_handles_outage_gracefully(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field_a = Field::factory().for_(Field::user, &petani).create().await?;
+    let field_b = Field::factory().for_(Field::user, &petani).create().await?;
+
+    for field in [&field_a, &field_b] {
+        laravel::model::create!(WeatherCache {
+            field_id: field.id,
+            payload_json: json!({
+                "source": "fallback",
+                "latitude": field.centroid_lat,
+                "longitude": field.centroid_lng,
+                "timezone": "Asia/Jakarta",
+                "daily": {
+                    "time": ["2026-12-26"],
+                    "temperature_2m_max": [31.0],
+                    "temperature_2m_min": [24.0],
+                    "precipitation_sum": [5.0],
+                    "wind_gusts_10m_max": [18.0]
+                }
+            }),
+            has_warning: false,
+            warning_message: None::<String>,
+            fetched_at: laravel::now(),
+        })
+        .await?;
+    }
+
+    {
+        let http = client::fake().with(
+            "api.open-meteo.com/*",
+            sample_open_meteo_response([8.0; 7], [31.0; 7], [18.0; 7]),
+        );
+
+        app.command("weather:warm --force")
+            .await
+            .assert_successful()
+            .assert_error_output_contains("2");
+        http.assert_sent_count(2);
+    }
+
+    let caches = WeatherCache::query().get().await?;
+    assert_eq!(caches.len(), 2);
+    assert!(
+        caches
+            .iter()
+            .all(|c| c.payload_json.get("source").and_then(|v| v.as_str()) == Some("open-meteo"))
+    );
+
+    {
+        let _http = client::fake().with("api.open-meteo.com/*", client::response().status(500));
+        app.command("weather:warm --force")
+            .await
+            .assert_successful()
+            .assert_error_output_contains("0 open-meteo")
+            .assert_error_output_contains("2 fallback");
+    }
+
+    let preserved = WeatherCache::query().get().await?;
+    assert!(
+        preserved
+            .iter()
+            .all(|c| c.payload_json.get("source").and_then(|v| v.as_str()) == Some("open-meteo"))
+    );
+
+    {
+        let _http = client::fake().with(
+            "api.open-meteo.com/*",
+            client::sequence()
+                .push(sample_open_meteo_response([9.0; 7], [31.0; 7], [18.0; 7]))
+                .push(500),
+        );
+        app.command("weather:warm --force")
+            .await
+            .assert_successful()
+            .assert_error_output_contains("1 open-meteo")
+            .assert_error_output_contains("1 fallback");
+    }
+
+    Ok(())
+}

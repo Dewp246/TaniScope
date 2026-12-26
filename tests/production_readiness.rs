@@ -116,3 +116,36 @@ async fn static_cache_header_applies_only_to_build_assets_not_manifest(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn public_and_demo_endpoints_enforce_rate_limits(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = app::models::User::factory().admin().create().await?;
+
+    for _ in 0..5 {
+        app.post("/demo/seed")
+            .acting_as(&admin)
+            .await
+            .assert_redirect();
+    }
+
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_status(429);
+
+    for _ in 0..10 {
+        app.post("/register")
+            .json(serde_json::json!({ "email": "not-an-email" }))
+            .await
+            .assert_status(422);
+    }
+
+    app.post("/register")
+        .json(serde_json::json!({ "email": "not-an-email" }))
+        .await
+        .assert_status(429);
+
+    Ok(())
+}

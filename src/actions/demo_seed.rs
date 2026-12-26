@@ -167,6 +167,22 @@ pub async fn seed_sample_dataset(admin: &User) -> laravel::Result<SeedSummary> {
     seed_sample_dataset_from_dir(admin, Path::new("database/data")).await
 }
 
+pub async fn reset_and_seed_sample_dataset(admin: &User) -> laravel::Result<SeedSummary> {
+    reset_and_seed_sample_dataset_from_dir(admin, Path::new("database/data")).await
+}
+
+pub async fn reset_and_seed_sample_dataset_from_dir(
+    admin: &User,
+    data_dir: &Path,
+) -> laravel::Result<SeedSummary> {
+    laravel::db::transaction(async |_| {
+        Field::query().delete().await?;
+        MarketPrice::query().delete().await?;
+        seed_sample_dataset_from_dir(admin, data_dir).await
+    })
+    .await
+}
+
 pub async fn seed_sample_dataset_from_dir(
     admin: &User,
     data_dir: &Path,

@@ -6,6 +6,7 @@ RUN npm ci
 COPY tsconfig.json vite.config.ts ./
 COPY resources ./resources
 COPY public ./public
+COPY database/data ./database/data
 RUN npm run build
 
 # Stage 2: Build Rust release binary

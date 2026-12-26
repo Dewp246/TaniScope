@@ -85,6 +85,14 @@ pub fn fallback_weather_payload(lat: f64, lng: f64) -> Value {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WeatherFetchOutcome {
+    Live,
+    Cached,
+    StaleFallback,
+    SyntheticFallback,
+}
+
 pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCache> {
     get_or_refresh_weather_with_options(field, false).await
 }
@@ -93,6 +101,15 @@ pub async fn get_or_refresh_weather_with_options(
     field: &Field,
     force_refresh: bool,
 ) -> laravel::Result<WeatherCache> {
+    Ok(get_or_refresh_weather_with_outcome(field, force_refresh)
+        .await?
+        .0)
+}
+
+pub async fn get_or_refresh_weather_with_outcome(
+    field: &Field,
+    force_refresh: bool,
+) -> laravel::Result<(WeatherCache, WeatherFetchOutcome)> {
     let config = laravel::config().section::<TaniscopeConfig>().clone();
     let now = laravel::now().timestamp();
     let ttl_seconds = config.weather_cache_ttl_minutes.max(1) * 60;
@@ -107,7 +124,7 @@ pub async fn get_or_refresh_weather_with_options(
     {
         let elapsed_secs = now.as_second() - cache.fetched_at.as_second();
         if elapsed_secs < ttl_seconds {
-            return Ok(cache.clone());
+            return Ok((cache.clone(), WeatherFetchOutcome::Cached));
         }
     }
 
@@ -162,15 +179,16 @@ pub async fn get_or_refresh_weather_with_options(
         let saved =
             upsert_weather_cache(field.id, payload, has_warning, warning_message, now).await?;
         crate::actions::scouting::recalculate_field_status(field.id).await?;
-        return Ok(saved);
+        return Ok((saved, WeatherFetchOutcome::Live));
     }
 
     if let Some(stale) = existing {
-        return Ok(stale);
+        return Ok((stale, WeatherFetchOutcome::StaleFallback));
     }
 
     let fallback = fallback_weather_payload(field.centroid_lat, field.centroid_lng);
-    upsert_weather_cache(field.id, fallback, false, None, now).await
+    let saved = upsert_weather_cache(field.id, fallback, false, None, now).await?;
+    Ok((saved, WeatherFetchOutcome::SyntheticFallback))
 }
 
 async fn upsert_weather_cache(

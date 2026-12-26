@@ -424,3 +424,35 @@ async fn demo_reset_console_command_resets_dataset_cleanly(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn demo_reset_rolls_back_atomically_if_seeding_fails(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    app.post("/demo/seed")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    let mut bogus_admin = admin.clone();
+    bogus_admin.id = 999_999_999;
+
+    let result = app::actions::demo_seed::reset_and_seed_sample_dataset_from_dir(
+        &bogus_admin,
+        std::path::Path::new("database/data"),
+    )
+    .await;
+    assert!(
+        result.is_err(),
+        "reset with nonexistent updated_by admin must fail with FK error"
+    );
+
+    // Transaction rollback must keep all previously committed demo data intact
+    app.assert_database_count("fields", 15).await;
+    app.assert_database_count("scouting_reports", 5).await;
+    app.assert_database_count("weather_cache", 15).await;
+    app.assert_database_count("market_prices", 12).await;
+
+    Ok(())
+}

@@ -425,7 +425,9 @@ async fn weather_warm_console_command_fetches_live_weather_and_handles_outage_gr
         let _http = client::fake().with("api.open-meteo.com/*", client::response().status(500));
         app.command("weather:warm --force")
             .await
-            .assert_successful();
+            .assert_successful()
+            .assert_error_output_contains("0 open-meteo")
+            .assert_error_output_contains("2 fallback");
     }
 
     let preserved = WeatherCache::query().get().await?;
@@ -434,6 +436,20 @@ async fn weather_warm_console_command_fetches_live_weather_and_handles_outage_gr
             .iter()
             .all(|c| c.payload_json.get("source").and_then(|v| v.as_str()) == Some("open-meteo"))
     );
+
+    {
+        let _http = client::fake().with(
+            "api.open-meteo.com/*",
+            client::sequence()
+                .push(sample_open_meteo_response([9.0; 7], [31.0; 7], [18.0; 7]))
+                .push(500),
+        );
+        app.command("weather:warm --force")
+            .await
+            .assert_successful()
+            .assert_error_output_contains("1 open-meteo")
+            .assert_error_output_contains("1 fallback");
+    }
 
     Ok(())
 }

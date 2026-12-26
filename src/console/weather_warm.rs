@@ -1,7 +1,7 @@
 use laravel::console::{Console, command};
 
 use crate::models::Field;
-use crate::services::open_meteo::get_or_refresh_weather_with_options;
+use crate::services::open_meteo::{WeatherFetchOutcome, get_or_refresh_weather_with_outcome};
 
 /// Warm Open-Meteo weather caches for all registered fields.
 #[command("weather:warm")]
@@ -13,22 +13,16 @@ pub async fn weather_warm(
 ) -> laravel::Result<()> {
     let fields = Field::query().order_by(Field::id.asc()).get().await?;
     let mut live_count = 0usize;
+    let mut cached_count = 0usize;
     let mut fallback_count = 0usize;
     let mut failed_count = 0usize;
 
     for field in &fields {
-        match get_or_refresh_weather_with_options(field, force).await {
-            Ok(cache) => {
-                if cache
-                    .payload_json
-                    .get("source")
-                    .and_then(|value| value.as_str())
-                    == Some("open-meteo")
-                {
-                    live_count += 1;
-                } else {
-                    fallback_count += 1;
-                }
+        match get_or_refresh_weather_with_outcome(field, force).await {
+            Ok((_, WeatherFetchOutcome::Live)) => live_count += 1,
+            Ok((_, WeatherFetchOutcome::Cached)) => cached_count += 1,
+            Ok((_, WeatherFetchOutcome::StaleFallback | WeatherFetchOutcome::SyntheticFallback)) => {
+                fallback_count += 1;
             }
             Err(error) => {
                 failed_count += 1;
@@ -41,9 +35,10 @@ pub async fn weather_warm(
     }
 
     console.info(format!(
-        "Weather cache selesai dipanaskan untuk {} lahan ({} open-meteo, {} fallback, {} gagal).",
+        "Weather cache selesai dipanaskan untuk {} lahan ({} open-meteo, {} cache, {} fallback, {} gagal).",
         fields.len(),
         live_count,
+        cached_count,
         fallback_count,
         failed_count,
     ));

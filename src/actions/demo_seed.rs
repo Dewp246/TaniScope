@@ -175,9 +175,12 @@ pub async fn reset_and_seed_sample_dataset_from_dir(
     admin: &User,
     data_dir: &Path,
 ) -> laravel::Result<SeedSummary> {
-    Field::query().delete().await?;
-    MarketPrice::query().delete().await?;
-    seed_sample_dataset_from_dir(admin, data_dir).await
+    laravel::db::transaction(async |_| {
+        Field::query().delete().await?;
+        MarketPrice::query().delete().await?;
+        seed_sample_dataset_from_dir(admin, data_dir).await
+    })
+    .await
 }
 
 pub async fn seed_sample_dataset_from_dir(

@@ -152,3 +152,36 @@ async fn ready_returns_503_without_leaking_credentials_when_database_is_unreacha
     assert_eq!(body["database"], "unreachable");
     assert_eq!(body["pending_migrations"], 9);
 }
+
+#[laravel::test]
+async fn readiness_check_uses_at_most_two_queries_when_migrated(
+    app: Application,
+) -> laravel::Result<()> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let active = Arc::new(AtomicBool::new(false));
+    let count = Arc::new(AtomicUsize::new(0));
+    let active_cb = Arc::clone(&active);
+    let count_cb = Arc::clone(&count);
+
+    laravel::db::listen(move |_| {
+        if active_cb.load(Ordering::SeqCst) {
+            count_cb.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+
+    active.store(true, Ordering::SeqCst);
+    let response = app.get("/ready").await;
+    active.store(false, Ordering::SeqCst);
+
+    response.assert_status(200);
+    let observed_queries = count.load(Ordering::SeqCst);
+    assert!(
+        observed_queries <= 2,
+        "expected readiness check to execute at most 2 SQL round-trips, executed {observed_queries}"
+    );
+
+    Ok(())
+}
+

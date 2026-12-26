@@ -2,7 +2,9 @@ use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 
-use crate::actions::scouting::{recalculate_field_status, recommendation_for};
+use crate::actions::scouting::{
+    lock_field_for_status_update, recalculate_field_status, recommendation_for,
+};
 use crate::models::{Field, ScoutingReport, ScoutingReportPolicy, User};
 
 #[laravel::input]
@@ -35,6 +37,8 @@ pub async fn store(
     let recommendation = recommendation_for(&issue_type, &severity);
 
     laravel::db::transaction(async |_| {
+        lock_field_for_status_update(field_id).await?;
+
         create!(ScoutingReport {
             field_id: field_id,
             user_id: user_id,

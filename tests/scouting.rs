@@ -324,3 +324,147 @@ async fn updating_scouting_status_rolls_back_when_status_recalculation_fails(
     Ok(())
 }
 
+#[laravel::test]
+async fn concurrent_weather_and_scouting_updates_serialize_without_losing_critical_status(
+    app: Application,
+) -> laravel::Result<()> {
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+    let field_id = field.id;
+
+    let weather_written = Arc::new(Notify::new());
+    let weather_signal = Arc::clone(&weather_written);
+
+    let app_weather = app.clone();
+    let weather_tx = app_weather.scope(async move || {
+        laravel::db::transaction(async |_| {
+            create!(WeatherCache {
+                field_id: field_id,
+                payload_json: json!({ "source": "open-meteo", "daily": { "time": ["2026-12-26"] } }),
+                has_warning: true,
+                warning_message: Some("Potensi hujan lebat (>50 mm/hari).".to_string()),
+                fetched_at: laravel::now(),
+            })
+            .await?;
+
+            recalculate_field_status(field_id).await?;
+            weather_signal.notify_one();
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            Ok(())
+        })
+        .await
+    });
+
+    let scouting_req = async {
+        weather_written.notified().await;
+        app.post(format!("/fields/{field_id}/scouting"))
+            .acting_as(&petani)
+            .json(json!({
+                "lat": -6.3271,
+                "lng": 108.3219,
+                "issue_type": "genangan",
+                "severity": "sedang",
+                "notes": "Genangan bersamaan dengan update cuaca."
+            }))
+            .await
+            .assert_redirect_to("/map");
+    };
+
+    let (tx_res, ()) = tokio::join!(weather_tx, scouting_req);
+    tx_res?;
+
+    assert_eq!(Field::find_or_fail(field_id).await?.status, "kritis");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn status_mutations_acquire_field_row_lock_for_update_before_child_ops(
+    app: Application,
+) -> laravel::Result<()> {
+    use std::sync::{Arc, Mutex};
+
+    let petani = User::factory().petani().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    let captured_sql = Arc::new(Mutex::new(Vec::<String>::new()));
+    let active = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sql_cb = Arc::clone(&captured_sql);
+    let active_cb = Arc::clone(&active);
+
+    laravel::db::listen(move |info| {
+        if active_cb.load(std::sync::atomic::Ordering::SeqCst) {
+            sql_cb
+                .lock()
+                .expect("sql log mutex")
+                .push(info.sql.to_ascii_lowercase());
+        }
+    });
+
+    // 1. field_scouting::store harus mengunci baris `fields` (FOR UPDATE) sebelum insert scouting_reports.
+    active.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "rendah",
+            "notes": "Cek urutan lock FOR UPDATE"
+        }))
+        .await
+        .assert_redirect_to("/map");
+    active.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    let store_queries = std::mem::take(&mut *captured_sql.lock().expect("sql log mutex"));
+    let lock_pos = store_queries
+        .iter()
+        .position(|sql| sql.contains("from fields") && sql.contains("for update"))
+        .expect("expected FOR UPDATE lock on fields during scouting store");
+    let insert_pos = store_queries
+        .iter()
+        .position(|sql| sql.contains("insert into") && sql.contains("scouting_reports"))
+        .expect("expected INSERT into scouting_reports");
+    assert!(
+        lock_pos < insert_pos,
+        "fields FOR UPDATE lock (idx {lock_pos}) must precede INSERT into scouting_reports (idx {insert_pos}); queries: {store_queries:?}"
+    );
+
+    // 2. scouting_statuses::update juga harus mengunci `fields` sebelum update scouting_reports.
+    let report = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .first_or_fail()
+        .await?;
+
+    active.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.patch(format!("/scouting/{}/status", report.id))
+        .acting_as(&admin)
+        .json(json!({ "status": "selesai" }))
+        .await
+        .assert_redirect();
+    active.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    let update_queries = std::mem::take(&mut *captured_sql.lock().expect("sql log mutex"));
+    let lock_pos = update_queries
+        .iter()
+        .position(|sql| sql.contains("from fields") && sql.contains("for update"))
+        .expect("expected FOR UPDATE lock on fields during scouting status update");
+    let update_report_pos = update_queries
+        .iter()
+        .position(|sql| sql.starts_with("update ") && sql.contains("scouting_reports"))
+        .expect("expected UPDATE on scouting_reports");
+    assert!(
+        lock_pos < update_report_pos,
+        "fields FOR UPDATE lock (idx {lock_pos}) must precede UPDATE on scouting_reports (idx {update_report_pos}); queries: {update_queries:?}"
+    );
+
+    Ok(())
+}
+
+
+

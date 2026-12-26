@@ -2,7 +2,7 @@ use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::actions::scouting::recalculate_field_status;
+use crate::actions::scouting::{lock_field_for_status_update, recalculate_field_status};
 use crate::models::{ScoutingReport, ScoutingReportPolicy};
 
 #[laravel::input]
@@ -20,6 +20,8 @@ pub async fn update(
     let next_status = form.status;
 
     laravel::db::transaction(async |_| {
+        lock_field_for_status_update(field_id).await?;
+
         update!(report {
             status: next_status,
         })

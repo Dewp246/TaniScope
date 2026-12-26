@@ -44,7 +44,20 @@ pub fn recommendation_for(issue_type: &str, severity: &str) -> &'static str {
     }
 }
 
+pub async fn lock_field_for_status_update(field_id: u64) -> laravel::Result<()> {
+    let field_id_i64 = i64::try_from(field_id).map_err(|_| laravel::abort(404))?;
+    let conn = laravel::db::default_connection()?;
+    conn.query("SELECT 1 FROM fields WHERE id = $1 FOR UPDATE")
+        .bind(field_id_i64)
+        .use_write_connection()
+        .scalar::<i32>()
+        .await?;
+    Ok(())
+}
+
 pub async fn recalculate_field_status(field_id: u64) -> laravel::Result<String> {
+    lock_field_for_status_update(field_id).await?;
+
     let active_reports = ScoutingReport::query()
         .filter(ScoutingReport::field_id.eq(field_id) & ScoutingReport::status.ne("selesai"))
         .get()

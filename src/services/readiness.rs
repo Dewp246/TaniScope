@@ -69,13 +69,37 @@ pub async fn check_database_readiness() -> ReadinessReport {
 async fn check_database_readiness_inner() -> laravel::Result<ReadinessReport> {
     let connection = db::default_connection()?;
 
-    connection
-        .query("SELECT 1")
+    let row = connection
+        .query(
+            "SELECT \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('migrations') AND relkind IN ('r', 'p')) AS has_migrations, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('users') AND relkind IN ('r', 'p')) AS has_users, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('sessions') AND relkind IN ('r', 'p')) AS has_sessions, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('fields') AND relkind IN ('r', 'p')) AS has_fields, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('scouting_reports') AND relkind IN ('r', 'p')) AS has_scouting_reports, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('market_prices') AND relkind IN ('r', 'p')) AS has_market_prices, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('weather_cache') AND relkind IN ('r', 'p')) AS has_weather_cache",
+        )
         .use_write_connection()
-        .scalar::<i32>()
-        .await?;
+        .select_one()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("Readiness probe returned no row"))?;
 
-    let has_migrations_table = connection.schema().has_table("migrations").await?;
+    let has_migrations_table = row.try_get::<bool>("has_migrations")?;
+    let mut missing_tables = Vec::new();
+    for (&table, col) in REQUIRED_TABLES.iter().zip([
+        "has_users",
+        "has_sessions",
+        "has_fields",
+        "has_scouting_reports",
+        "has_market_prices",
+        "has_weather_cache",
+    ]) {
+        if !row.try_get::<bool>(col)? {
+            missing_tables.push(table);
+        }
+    }
+
     let pending_migrations = if has_migrations_table {
         let rows = connection
             .query("SELECT migration FROM migrations")
@@ -95,13 +119,6 @@ async fn check_database_readiness_inner() -> laravel::Result<ReadinessReport> {
     } else {
         REQUIRED_MIGRATIONS.len()
     };
-
-    let mut missing_tables = Vec::new();
-    for &table in REQUIRED_TABLES {
-        if !connection.schema().has_table(table).await? {
-            missing_tables.push(table);
-        }
-    }
 
     let ready = pending_migrations == 0 && missing_tables.is_empty();
     let status = if ready { "ok" } else { "not_ready" };

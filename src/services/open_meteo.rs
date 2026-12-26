@@ -178,6 +178,7 @@ pub async fn get_or_refresh_weather_with_outcome(
         let (has_warning, warning_message) = evaluate_weather_warnings(&payload);
         let field_id = field.id;
         let saved = laravel::db::transaction(async |_| {
+            crate::actions::scouting::lock_field_for_status_update(field_id).await?;
             let saved =
                 upsert_weather_cache(field_id, payload, has_warning, warning_message, now).await?;
             crate::actions::scouting::recalculate_field_status(field_id).await?;

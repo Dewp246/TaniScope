@@ -111,7 +111,7 @@ async fn quick_demo_login_works_for_guests_and_allows_switching_roles(
         .acting_as(&demo_petani)
         .json(json!({ "role": "admin" }))
         .await
-        .assert_redirect_to("/map");
+        .assert_redirect_to("/dashboard");
 
     let demo_admin = User::query()
         .filter(User::email.eq("admin@taniscope.id"))

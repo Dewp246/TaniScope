@@ -70,6 +70,12 @@ pub async fn store(
         invalid!(area_ha => "Luas lahan harus lebih besar dari 0 hektar.");
     }
 
+    if form.estimated_harvest_date < form.planting_date {
+        invalid!(
+            estimated_harvest_date => "Perkiraan tanggal panen tidak boleh lebih awal dari tanggal tanam."
+        );
+    }
+
     let geojson = match validate_and_round_geojson(&form.geojson) {
         Ok(normalized) => normalized,
         Err(message) => invalid!(geojson => message),
@@ -137,6 +143,12 @@ pub async fn update(
         .present()
         .copied()
         .unwrap_or(field.estimated_harvest_date);
+
+    if next_harvest_date < next_planting_date {
+        invalid!(
+            estimated_harvest_date => "Perkiraan tanggal panen tidak boleh lebih awal dari tanggal tanam."
+        );
+    }
     let next_area_ha = form.area_ha.present().copied().unwrap_or(field.area_ha);
     let next_yield = form
         .estimated_yield_ton

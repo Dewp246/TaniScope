@@ -109,6 +109,15 @@ async fn petani_is_forbidden_from_prices_management(app: Application) -> laravel
         .await
         .assert_status(403);
 
+    app.post("/prices")
+        .acting_as(&petani)
+        .json(json!({
+            "commodity": "Invalid",
+            "market_price": -5
+        }))
+        .await
+        .assert_status(403);
+
     app.delete(format!("/prices/{}", price.id))
         .acting_as(&petani)
         .await

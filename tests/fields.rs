@@ -361,3 +361,70 @@ async fn moving_field_centroid_recalculates_status_after_clearing_weather_cache(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn field_rejects_harvest_date_before_planting_date_on_store_and_partial_update(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+
+    let invalid_store = app
+        .post("/fields")
+        .acting_as(&petani)
+        .json(json!({
+            "name": "Blok Tanggal Terbalik",
+            "region": "Indramayu",
+            "commodity": "Padi",
+            "planting_date": "2027-02-01",
+            "estimated_harvest_date": "2027-01-15",
+            "area_ha": 1.5,
+            "geojson": valid_polygon(0.0),
+            "centroid_lat": -6.3274,
+            "centroid_lng": 108.3215
+        }))
+        .await;
+    invalid_store.assert_status(422);
+    let errors: serde_json::Value = invalid_store.json();
+    assert!(errors["errors"]["estimated_harvest_date"].is_array());
+
+    app.post("/fields")
+        .acting_as(&petani)
+        .json(json!({
+            "name": "Blok Tanggal Sama",
+            "region": "Indramayu",
+            "commodity": "Padi",
+            "planting_date": "2027-01-15",
+            "estimated_harvest_date": "2027-01-15",
+            "area_ha": 1.5,
+            "geojson": valid_polygon(0.0),
+            "centroid_lat": -6.3274,
+            "centroid_lng": 108.3215
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let field = Field::query()
+        .filter(Field::name.eq("Blok Tanggal Sama"))
+        .first_or_fail()
+        .await?;
+
+    let bad_planting = app
+        .put(format!("/fields/{}", field.id))
+        .acting_as(&petani)
+        .json(json!({ "planting_date": "2027-03-01" }))
+        .await;
+    bad_planting.assert_status(422);
+    let body: serde_json::Value = bad_planting.json();
+    assert!(body["errors"]["estimated_harvest_date"].is_array());
+
+    let bad_harvest = app
+        .put(format!("/fields/{}", field.id))
+        .acting_as(&petani)
+        .json(json!({ "estimated_harvest_date": "2026-09-01" }))
+        .await;
+    bad_harvest.assert_status(422);
+    let body: serde_json::Value = bad_harvest.json();
+    assert!(body["errors"]["estimated_harvest_date"].is_array());
+
+    Ok(())
+}

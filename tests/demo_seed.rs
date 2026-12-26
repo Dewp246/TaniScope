@@ -144,7 +144,7 @@ async fn end_to_end_demo_role_switch_flow(app: Application) -> laravel::Result<(
         .acting_as(&petani)
         .json(json!({ "role": "admin" }))
         .await
-        .assert_redirect_to("/map");
+        .assert_redirect_to("/dashboard");
 
     app.get("/map")
         .acting_as(&demo_admin)

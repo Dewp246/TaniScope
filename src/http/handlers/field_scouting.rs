@@ -2,7 +2,9 @@ use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 
-use crate::actions::scouting::{recalculate_field_status, recommendation_for};
+use crate::actions::scouting::{
+    lock_field_for_status_update, recalculate_field_status, recommendation_for,
+};
 use crate::models::{Field, ScoutingReport, ScoutingReportPolicy, User};
 
 #[laravel::input]
@@ -25,22 +27,36 @@ pub async fn store(
     field: Field,
     Valid(form): Valid<StoreScoutingReport>,
 ) -> laravel::Result<Redirect> {
-    let recommendation = recommendation_for(&form.issue_type, &form.severity);
+    let field_id = field.id;
+    let user_id = user.id;
+    let lat = round_5(form.lat);
+    let lng = round_5(form.lng);
+    let issue_type = form.issue_type;
+    let severity = form.severity;
+    let notes = form.notes.unwrap_or_default();
+    let recommendation = recommendation_for(&issue_type, &severity);
 
-    create!(ScoutingReport {
-        field_id: field.id,
-        user_id: user.id,
-        lat: round_5(form.lat),
-        lng: round_5(form.lng),
-        issue_type: form.issue_type,
-        severity: form.severity,
-        notes: form.notes.unwrap_or_default(),
-        recommendation: recommendation,
-        status: "open",
+    laravel::db::transaction(async |_| {
+        lock_field_for_status_update(field_id).await?;
+
+        create!(ScoutingReport {
+            field_id: field_id,
+            user_id: user_id,
+            lat: lat,
+            lng: lng,
+            issue_type: issue_type,
+            severity: severity,
+            notes: notes,
+            recommendation: recommendation,
+            status: "open",
+        })
+        .await?;
+
+        recalculate_field_status(field_id).await?;
+        Ok(())
     })
     .await?;
 
-    recalculate_field_status(field.id).await?;
     inertia::flash("success", "Laporan Field Scouting berhasil disimpan.")?;
 
     Ok(Redirect::to("/map"))

@@ -2,7 +2,7 @@ use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::actions::scouting::recalculate_field_status;
+use crate::actions::scouting::{lock_field_for_status_update, recalculate_field_status};
 use crate::models::{ScoutingReport, ScoutingReportPolicy};
 
 #[laravel::input]
@@ -17,12 +17,21 @@ pub async fn update(
     Valid(form): Valid<UpdateScoutingStatus>,
 ) -> laravel::Result<Redirect> {
     let field_id = report.field_id;
-    update!(report {
-        status: form.status,
+    let next_status = form.status;
+
+    laravel::db::transaction(async |_| {
+        lock_field_for_status_update(field_id).await?;
+
+        update!(report {
+            status: next_status,
+        })
+        .await?;
+
+        recalculate_field_status(field_id).await?;
+        Ok(())
     })
     .await?;
 
-    recalculate_field_status(field_id).await?;
     inertia::flash("success", "Status laporan scouting berhasil diperbarui.")?;
 
     Ok(Redirect::back())

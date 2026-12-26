@@ -429,3 +429,61 @@ async fn field_rejects_harvest_date_before_planting_date_on_store_and_partial_up
 
     Ok(())
 }
+
+#[laravel::test]
+async fn moving_field_centroid_rolls_back_field_and_weather_cache_when_recalculation_fails(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+    let old_lat = field.centroid_lat;
+    let old_lng = field.centroid_lng;
+
+    let weather = laravel::model::create!(WeatherCache {
+        field_id: field.id,
+        payload_json: json!({ "source": "open-meteo", "daily": { "time": ["2026-12-26"] } }),
+        has_warning: true,
+        warning_message: Some("Potensi hujan lebat (>50 mm/hari).".to_string()),
+        fetched_at: laravel::now(),
+    })
+    .await?;
+
+    assert_eq!(
+        app::actions::scouting::recalculate_field_status(field.id).await?,
+        "waspada"
+    );
+
+    let conn = laravel::db::default_connection()?;
+    conn.query(
+        "CREATE OR REPLACE FUNCTION fail_on_field_status_change() RETURNS trigger AS $$ \
+         BEGIN RAISE EXCEPTION 'simulated field status failure'; END; $$ LANGUAGE plpgsql",
+    )
+    .statement()
+    .await?;
+    conn.query(
+        "CREATE TRIGGER trg_fail_field_status BEFORE UPDATE ON fields \
+         FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) \
+         EXECUTE FUNCTION fail_on_field_status_change()",
+    )
+    .statement()
+    .await?;
+
+    app.put(format!("/fields/{}", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "geojson": valid_polygon(0.25),
+            "centroid_lat": -6.49,
+            "centroid_lng": 108.49
+        }))
+        .await
+        .assert_status(500);
+
+    let persisted = Field::find_or_fail(field.id).await?;
+    assert!((persisted.centroid_lat - old_lat).abs() < 1e-6);
+    assert!((persisted.centroid_lng - old_lng).abs() < 1e-6);
+    assert_eq!(persisted.status, "waspada");
+    app.assert_model_exists(&weather).await;
+
+    Ok(())
+}
+

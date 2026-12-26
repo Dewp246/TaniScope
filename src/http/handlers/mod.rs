@@ -7,6 +7,7 @@ pub mod fields;
 pub mod home;
 pub mod map;
 pub mod market_prices;
+pub mod readiness;
 pub mod registrations;
 pub mod scouting_statuses;
 pub mod sessions;

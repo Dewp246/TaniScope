@@ -453,3 +453,113 @@ async fn weather_warm_console_command_fetches_live_weather_and_handles_outage_gr
 
     Ok(())
 }
+
+#[laravel::test]
+async fn live_weather_refresh_rolls_back_cache_when_status_recalculation_fails(
+    _app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    let conn = laravel::db::default_connection()?;
+    conn.query(
+        "CREATE OR REPLACE FUNCTION fail_on_field_status_change() RETURNS trigger AS $$ \
+         BEGIN RAISE EXCEPTION 'simulated field status failure'; END; $$ LANGUAGE plpgsql",
+    )
+    .statement()
+    .await?;
+    conn.query(
+        "CREATE TRIGGER trg_fail_field_status BEFORE UPDATE ON fields \
+         FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) \
+         EXECUTE FUNCTION fail_on_field_status_change()",
+    )
+    .statement()
+    .await?;
+
+    let http = client::fake().with(
+        "api.open-meteo.com/*",
+        sample_open_meteo_response(
+            [10.0, 58.0, 8.0, 4.0, 2.0, 3.0, 6.0],
+            [31.0; 7],
+            [18.0; 7],
+        ),
+    );
+
+    let result = app::services::open_meteo::get_or_refresh_weather(&field).await;
+    assert!(
+        result.is_err(),
+        "expected weather refresh to fail when field status recalculation fails"
+    );
+    http.assert_sent_count(1);
+
+    assert!(
+        WeatherCache::query()
+            .filter(WeatherCache::field_id.eq(field.id))
+            .first()
+            .await?
+            .is_none()
+    );
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "sehat");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn open_meteo_http_fetch_runs_outside_database_transaction(
+    _app: Application,
+) -> laravel::Result<()> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    let saw_tx_during_live_http = Arc::new(AtomicBool::new(true));
+    let flag_live = Arc::clone(&saw_tx_during_live_http);
+    {
+        let http = client::fake().with("api.open-meteo.com/*", move |_: &client::Request| {
+            flag_live.store(
+                laravel::db::in_transaction().unwrap_or(true),
+                Ordering::SeqCst,
+            );
+            client::response().json(sample_open_meteo_response([8.0; 7], [31.0; 7], [18.0; 7]))
+        });
+
+        assert!(!laravel::db::in_transaction()?);
+        let (_, outcome) =
+            app::services::open_meteo::get_or_refresh_weather_with_outcome(&field, true).await?;
+        assert_eq!(
+            outcome,
+            app::services::open_meteo::WeatherFetchOutcome::Live
+        );
+        assert!(!laravel::db::in_transaction()?);
+        assert!(!saw_tx_during_live_http.load(Ordering::SeqCst));
+        http.assert_sent_count(1);
+    }
+
+    let saw_tx_during_fallback_http = Arc::new(AtomicBool::new(true));
+    let flag_fallback = Arc::clone(&saw_tx_during_fallback_http);
+    {
+        let http = client::fake().with("api.open-meteo.com/*", move |_: &client::Request| {
+            flag_fallback.store(
+                laravel::db::in_transaction().unwrap_or(true),
+                Ordering::SeqCst,
+            );
+            client::response().status(500)
+        });
+
+        let (cache, outcome) =
+            app::services::open_meteo::get_or_refresh_weather_with_outcome(&field, true).await?;
+        assert_eq!(
+            outcome,
+            app::services::open_meteo::WeatherFetchOutcome::StaleFallback
+        );
+        assert_eq!(cache.payload_json["source"], "open-meteo");
+        assert!(!laravel::db::in_transaction()?);
+        assert!(!saw_tx_during_fallback_http.load(Ordering::SeqCst));
+        http.assert_sent_count(1);
+    }
+
+    Ok(())
+}
+

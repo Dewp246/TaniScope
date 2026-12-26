@@ -185,35 +185,42 @@ pub async fn update(
         .map(round_5)
         .unwrap_or(field.centroid_lng);
 
+    let field_id = field.id;
     let centroid_moved =
         (next_lat - field.centroid_lat).abs() > 1e-6 || (next_lng - field.centroid_lng).abs() > 1e-6;
+    let should_recalculate = centroid_moved && form.status.is_missing();
 
-    update!(field {
-        name: next_name,
-        region: next_region,
-        commodity: next_commodity,
-        planting_date: next_planting_date,
-        estimated_harvest_date: next_harvest_date,
-        area_ha: next_area_ha,
-        estimated_yield_ton: next_yield,
-        farmer_price_per_kg: next_price,
-        status: next_status,
-        geojson: next_geojson,
-        centroid_lat: next_lat,
-        centroid_lng: next_lng,
+    laravel::db::transaction(async |_| {
+        update!(field {
+            name: next_name,
+            region: next_region,
+            commodity: next_commodity,
+            planting_date: next_planting_date,
+            estimated_harvest_date: next_harvest_date,
+            area_ha: next_area_ha,
+            estimated_yield_ton: next_yield,
+            farmer_price_per_kg: next_price,
+            status: next_status,
+            geojson: next_geojson,
+            centroid_lat: next_lat,
+            centroid_lng: next_lng,
+        })
+        .await?;
+
+        if centroid_moved {
+            WeatherCache::query()
+                .filter(WeatherCache::field_id.eq(field_id))
+                .delete()
+                .await?;
+
+            if should_recalculate {
+                crate::actions::scouting::recalculate_field_status(field_id).await?;
+            }
+        }
+
+        Ok(())
     })
     .await?;
-
-    if centroid_moved {
-        WeatherCache::query()
-            .filter(WeatherCache::field_id.eq(field.id))
-            .delete()
-            .await?;
-
-        if form.status.is_missing() {
-            crate::actions::scouting::recalculate_field_status(field.id).await?;
-        }
-    }
 
     inertia::flash("success", "Data lahan berhasil diperbarui.")?;
 

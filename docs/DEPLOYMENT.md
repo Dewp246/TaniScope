@@ -97,7 +97,7 @@ services:
       retries: 3
 ```
 
-> **Catatan `env_file` & Proxy:** File `.env` produksi dibuat langsung di server ZimaOS (jangan pernah di-commit ke GitHub). Pastikan `DATABASE_URL` menggunakan **Supabase Session Pooler port `5432`**. Backend di `src/app.rs` sudah mengaktifkan `trust_proxies(["*"])` (untuk Cloudflare Tunnel HTTPS & IP klien) serta `trust_hosts` dinamis (`APP_URL` + subdomain + `127.0.0.1` + `localhost`) sehingga healthcheck `/up` dan proteksi *Host header* berjalan aman di produksi.
+> **Catatan `env_file`, Proxy, & Readiness:** File `.env` produksi dibuat langsung di server ZimaOS (jangan pernah di-commit ke GitHub). Pastikan `DATABASE_URL` menggunakan **Supabase Session Pooler port `5432`**. Backend di `src/app.rs` sudah mengaktifkan `trust_proxies(["*"])` (untuk Cloudflare Tunnel HTTPS & IP klien) serta `trust_hosts` dinamis (`APP_URL` + subdomain + `127.0.0.1` + `localhost`). Gunakan `/up` sebagai *liveness check* (boot HTTP) dan `/ready` sebagai *readiness check* (koneksi Supabase + kelengkapan 9 migrasi & 6 tabel inti); di `docker-compose.yml`, Dewangga opsional dapat mengarahkan `healthcheck` ke `http://127.0.0.1:8000/ready` bila ingin status container menunggu migrasi Supabase selesai.
 
 ---
 
@@ -129,7 +129,7 @@ Push image `ghcr.io/<username>/taniscope:latest` dari laptop (atau GitHub Action
 ---
 
 ## 6. Checklist Migrasi & Seed Supabase (Port 5432)
-Saat project Supabase sudah dibuat oleh Fawwaz, jalankan 2 langkah berikut (sekali saja dari container atau laptop dev dengan `.env` yang menunjuk ke **Session Pooler port `5432`**):
+Saat project Supabase sudah dibuat oleh Fawwaz, jalankan langkah berikut (dari container atau laptop dev dengan `.env` yang menunjuk ke **Session Pooler port `5432`**):
 
 ```bash
 # 1. Pastikan APP_KEY sudah terisi di .env (jika belum, generate sekali):
@@ -139,7 +139,11 @@ docker exec taniscope /app/taniscope key:generate --show
 docker exec taniscope /app/taniscope migrate --force
 docker exec taniscope /app/taniscope db:seed --force
 
-# 3. Menjelang penjurian (opsional): reset bersih pasca latihan & panaskan cuaca live Open-Meteo:
+# 3. Verifikasi kesiapan koneksi Supabase + kelengkapan migrasi (exit 0 / HTTP 200):
+docker exec taniscope /app/taniscope db:ready
+curl -i http://127.0.0.1:8000/ready
+
+# 4. Menjelang penjurian (opsional): reset bersih pasca latihan & panaskan cuaca live Open-Meteo:
 docker exec taniscope /app/taniscope demo:reset --force
 docker exec taniscope /app/taniscope weather:warm --force
 ```
@@ -150,7 +154,7 @@ docker exec taniscope /app/taniscope weather:warm --force
 
 ## 7. Checklist Keamanan Listrik & Pre-Demo (H-1: 28 Desember)
 - [ ] BIOS Intel NUC diatur ke **Restore on AC Power Loss → Power On** agar otomatis menyala setelah mati lampu.
-- [ ] Container berjalan dengan `restart: unless-stopped` dan status `healthy` (`GET /up` → `200`).
+- [ ] Container berjalan dengan `restart: unless-stopped`, `GET /up` → `200`, dan `GET /ready` → `200` (`pending_migrations: 0`) serta `taniscope db:ready` keluar dengan exit code `0`.
 - [ ] Akses URL publik HTTPS dari jaringan lain (HP / kuota seluler) untuk memastikan tunnel normal.
 - [ ] Uji 2 tombol **Quick Demo Login** (`Demo Petani` → `/map` dan `Demo Admin / Penyuluh` → `/dashboard`).
 - [ ] Jalankan `demo:reset --force` lalu `weather:warm --force` 1 jam sebelum presentasi agar 15 petak Indramayu bersih dan cuaca Open-Meteo real-time siap ditampilkan.

@@ -86,6 +86,13 @@ pub fn fallback_weather_payload(lat: f64, lng: f64) -> Value {
 }
 
 pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCache> {
+    get_or_refresh_weather_with_options(field, false).await
+}
+
+pub async fn get_or_refresh_weather_with_options(
+    field: &Field,
+    force_refresh: bool,
+) -> laravel::Result<WeatherCache> {
     let config = laravel::config().section::<TaniscopeConfig>().clone();
     let now = laravel::now().timestamp();
     let ttl_seconds = config.weather_cache_ttl_minutes.max(1) * 60;
@@ -95,7 +102,9 @@ pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCac
         .first()
         .await?;
 
-    if let Some(ref cache) = existing {
+    if !force_refresh
+        && let Some(ref cache) = existing
+    {
         let elapsed_secs = now.as_second() - cache.fetched_at.as_second();
         if elapsed_secs < ttl_seconds {
             return Ok(cache.clone());

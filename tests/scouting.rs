@@ -226,3 +226,101 @@ async fn creating_scouting_report_with_blank_notes_succeeds(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn creating_scouting_report_rolls_back_when_status_recalculation_fails(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    let conn = laravel::db::default_connection()?;
+    conn.query(
+        "CREATE OR REPLACE FUNCTION fail_on_field_status_change() RETURNS trigger AS $$ \
+         BEGIN RAISE EXCEPTION 'simulated field status failure'; END; $$ LANGUAGE plpgsql",
+    )
+    .statement()
+    .await?;
+    conn.query(
+        "CREATE TRIGGER trg_fail_field_status BEFORE UPDATE ON fields \
+         FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) \
+         EXECUTE FUNCTION fail_on_field_status_change()",
+    )
+    .statement()
+    .await?;
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "tinggi",
+            "notes": "Seharusnya ikut ter-rollback jika recalculate gagal."
+        }))
+        .await
+        .assert_status(500);
+
+    let count = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .count()
+        .await?;
+    assert_eq!(count, 0);
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "sehat");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn updating_scouting_status_rolls_back_when_status_recalculation_fails(
+    app: Application,
+) -> laravel::Result<()> {
+    let petani = User::factory().petani().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let field = Field::factory().for_(Field::user, &petani).create().await?;
+
+    app.post(format!("/fields/{}/scouting", field.id))
+        .acting_as(&petani)
+        .json(json!({
+            "lat": -6.3271,
+            "lng": 108.3219,
+            "issue_type": "hama",
+            "severity": "tinggi",
+            "notes": "Laporan kritis awal."
+        }))
+        .await
+        .assert_redirect_to("/map");
+
+    let report = ScoutingReport::query()
+        .filter(ScoutingReport::field_id.eq(field.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "kritis");
+
+    let conn = laravel::db::default_connection()?;
+    conn.query(
+        "CREATE OR REPLACE FUNCTION fail_on_field_status_change() RETURNS trigger AS $$ \
+         BEGIN RAISE EXCEPTION 'simulated field status failure'; END; $$ LANGUAGE plpgsql",
+    )
+    .statement()
+    .await?;
+    conn.query(
+        "CREATE TRIGGER trg_fail_field_status BEFORE UPDATE ON fields \
+         FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) \
+         EXECUTE FUNCTION fail_on_field_status_change()",
+    )
+    .statement()
+    .await?;
+
+    app.patch(format!("/scouting/{}/status", report.id))
+        .acting_as(&admin)
+        .json(json!({ "status": "selesai" }))
+        .await
+        .assert_status(500);
+
+    assert_eq!(ScoutingReport::find_or_fail(report.id).await?.status, "open");
+    assert_eq!(Field::find_or_fail(field.id).await?.status, "kritis");
+
+    Ok(())
+}
+

@@ -176,9 +176,14 @@ pub async fn get_or_refresh_weather_with_outcome(
             obj.insert("source".to_string(), Value::String("open-meteo".to_string()));
         }
         let (has_warning, warning_message) = evaluate_weather_warnings(&payload);
-        let saved =
-            upsert_weather_cache(field.id, payload, has_warning, warning_message, now).await?;
-        crate::actions::scouting::recalculate_field_status(field.id).await?;
+        let field_id = field.id;
+        let saved = laravel::db::transaction(async |_| {
+            let saved =
+                upsert_weather_cache(field_id, payload, has_warning, warning_message, now).await?;
+            crate::actions::scouting::recalculate_field_status(field_id).await?;
+            Ok(saved)
+        })
+        .await?;
         return Ok((saved, WeatherFetchOutcome::Live));
     }
 

@@ -17,12 +17,19 @@ pub async fn update(
     Valid(form): Valid<UpdateScoutingStatus>,
 ) -> laravel::Result<Redirect> {
     let field_id = report.field_id;
-    update!(report {
-        status: form.status,
+    let next_status = form.status;
+
+    laravel::db::transaction(async |_| {
+        update!(report {
+            status: next_status,
+        })
+        .await?;
+
+        recalculate_field_status(field_id).await?;
+        Ok(())
     })
     .await?;
 
-    recalculate_field_status(field_id).await?;
     inertia::flash("success", "Status laporan scouting berhasil diperbarui.")?;
 
     Ok(Redirect::back())

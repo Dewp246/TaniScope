@@ -138,7 +138,13 @@ async fn quick_demo_login_returns_403_when_demo_disabled() {
 async fn static_build_assets_receive_immutable_cache_headers(
     app: Application,
 ) -> laravel::Result<()> {
-    let response = app.get("/build/manifest.json").await;
+    let asset_name = std::fs::read_dir("public/build/assets")?
+        .filter_map(Result::ok)
+        .find(|entry| entry.file_type().is_ok_and(|ft| ft.is_file()))
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .expect("expected a built asset in public/build/assets");
+
+    let response = app.get(format!("/build/assets/{asset_name}")).await;
     response.assert_ok();
     response.assert_header("cache-control", "public, max-age=31536000, immutable");
 

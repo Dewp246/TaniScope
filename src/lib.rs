@@ -12,4 +12,4 @@ pub mod seeders;
 pub mod services;
 pub mod testing;
 
-pub use app::{configure, create};
+pub use app::{configure, create, trusted_hosts_for_app_url};

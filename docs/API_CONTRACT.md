@@ -11,6 +11,7 @@ Dokumen ini mengunci nama route, format request, struktur *Inertia props*, dan i
 | Method | Path | Akses | Output / Fungsi |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/` | Publik (`guest`, `petani`, `admin`) | Inertia page `Home` — peta publik (*read-only*) & tabel transparansi harga. |
+| `GET` | `/ready` | Publik | JSON `ReadinessReport` (`200` siap / `503` belum siap) — cek koneksi DB, kelengkapan 9 migrasi, & 6 tabel inti. |
 | `GET` | `/login` | Publik | Inertia page `Login` — form login + 2 tombol *Quick Demo Login*. |
 | `POST` | `/login` | Publik | Autentikasi email + password, redirect ke `/map`. |
 | `POST` | `/login/demo` | Publik | Demo login 1-klik (`{ role: "petani" \| "admin" }`), redirect `petani` ke `/map` dan `admin` ke `/dashboard` (*throttle 20/menit*). |
@@ -244,3 +245,32 @@ Untuk request form Inertia maupun endpoint JSON (`GET /fields/{id}/weather`), gu
   }
 }
 ```
+
+---
+
+## 6. Readiness Check (`GET /ready`)
+
+Endpoint publik *read-only* dengan header `Cache-Control: no-store` untuk membedakan liveness aplikasi (`/up`) dari kesiapan database & migrasi (`/ready`) sebelum demo atau deploy:
+
+- **`200 OK` (Siap):**
+```json
+{
+  "status": "ok",
+  "ready": true,
+  "database": "ok",
+  "pending_migrations": 0,
+  "missing_tables": []
+}
+```
+
+- **`503 Service Unavailable` (Database unreachable atau migrasi/tabel belum lengkap — tanpa membocorkan kredensial/SQL raw):**
+```json
+{
+  "status": "not_ready",
+  "ready": false,
+  "database": "ok",
+  "pending_migrations": 9,
+  "missing_tables": ["users", "sessions", "fields", "scouting_reports", "market_prices", "weather_cache"]
+}
+```
+

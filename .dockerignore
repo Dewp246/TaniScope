@@ -12,6 +12,7 @@ bootstrap/ssr
 *.tar
 *.tar.gz
 docs
+TaniScope Handoff FE
 storage/logs
 storage/framework/sessions
 .agents

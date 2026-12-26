@@ -9,7 +9,7 @@ COPY public ./public
 RUN npm run build
 
 # Stage 2: Build Rust release binary
-FROM rust:1.101-slim-bookworm AS builder
+FROM rust:1.100-slim-bookworm AS builder
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config libssl-dev ca-certificates \
@@ -36,7 +36,8 @@ COPY --from=builder /app/database /app/database
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
-    PORT=8000
+    SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=8000
 
 EXPOSE 8000
 CMD ["/app/taniscope"]

@@ -81,8 +81,8 @@ async fn dashboard_scopes_kpis_and_rainfall_series_by_role(
         .await
         .assert_ok()
         .assert_inertia();
-    assert_eq!(dash_petani.page().component, "Dashboard");
     dash_petani
+        .component("Dashboard")
         .equals("kpi.total_fields", 1)
         .equals("kpi.total_area_ha", 2.0)
         .equals("kpi.critical_fields_count", 1)

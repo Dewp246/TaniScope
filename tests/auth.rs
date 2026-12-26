@@ -7,10 +7,16 @@ async fn login_page_renders_with_demo_enabled_and_redirects_authenticated_users(
     app: Application,
 ) -> laravel::Result<()> {
     let login_page = app.get("/login").await.assert_ok().assert_inertia();
-    assert_eq!(login_page.page().component, "Login");
     login_page
+        .component("Login")
         .equals("demo_enabled", true)
         .equals("auth.user", Value::Null);
+
+    app.get("/register")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Register");
 
     let petani = User::factory().petani().create().await?;
     app.get("/login")

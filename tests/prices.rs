@@ -14,8 +14,7 @@ async fn admin_can_crud_market_prices_and_changes_reflect_on_home(
         .await
         .assert_ok()
         .assert_inertia();
-    assert_eq!(page.page().component, "Prices");
-    page.has_count("market_prices", 0);
+    page.component("Prices").has_count("market_prices", 0);
 
     app.post("/prices")
         .acting_as(&admin)

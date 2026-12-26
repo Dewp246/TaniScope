@@ -24,8 +24,9 @@ async fn home_page_renders_public_fields_and_market_prices_for_guests(
     let _price = MarketPrice::factory().create().await?;
 
     let home = app.get("/").await.assert_ok().assert_inertia();
-    assert_eq!(home.page().component, "Home");
-    home.has_count("fields", 1).has_count("market_prices", 1);
+    home.component("Home")
+        .has_count("fields", 1)
+        .has_count("market_prices", 1);
 
     Ok(())
 }
@@ -66,8 +67,8 @@ async fn map_page_scopes_fields_by_role_and_omits_preloaded_weather_map(
         .await
         .assert_ok()
         .assert_inertia();
-    assert_eq!(map_petani.page().component, "Map");
     map_petani
+        .component("Map")
         .has_count("fields", 1)
         .has_count("scouting_reports", 1)
         .has_count("market_prices", 1)
@@ -79,8 +80,8 @@ async fn map_page_scopes_fields_by_role_and_omits_preloaded_weather_map(
         .await
         .assert_ok()
         .assert_inertia();
-    assert_eq!(map_admin.page().component, "Map");
     map_admin
+        .component("Map")
         .has_count("fields", 2)
         .has_count("scouting_reports", 2)
         .missing("weather_map");

@@ -23,28 +23,30 @@ flowchart LR
 
 ## 2. Referensi `Dockerfile` Multi-Stage
 
-Sesuaikan `taniscope` dengan nama binary di `Cargo.toml` setelah Abil selesai melakukan scaffold `laravel new --rust`:
+> **Catatan Penting Laravel Rust `0.5.0`:** Binary `/app/taniscope` secara default bind ke `127.0.0.1:8000` dan membaca **`SERVER_HOST`** serta **`SERVER_PORT`** (bukan `PORT`). Wajib set `SERVER_HOST=0.0.0.0` dan `SERVER_PORT=8000` di `Dockerfile` & `docker-compose.yml` agar container dapat diakses oleh ZimaOS dan Cloudflare Tunnel.
 
 ```dockerfile
-# Stage 1: Build frontend assets (Vite + React + Tailwind)
-FROM node:22-slim AS frontend
+# Stage 1: Build frontend assets (Vite Plus + React + Tailwind)
+FROM node:24-slim AS frontend
 WORKDIR /app
-COPY package*.json ./
+COPY .npmrc package.json package-lock.json ./
 RUN npm ci
+COPY tsconfig.json vite.config.ts ./
 COPY resources ./resources
-COPY vite.config.* postcss.config.* tailwind.config.* ./
 COPY public ./public
 RUN npm run build
 
 # Stage 2: Build Rust release binary
-FROM rust:1.99-slim AS builder
+FROM rust:1.100-slim-bookworm AS builder
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config libssl-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+COPY .cargo ./.cargo
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY src ./src
 COPY database ./database
+COPY resources/views ./resources/views
 COPY --from=frontend /app/public/build ./public/build
 RUN cargo build --release
 
@@ -52,22 +54,22 @@ RUN cargo build --release
 FROM debian:bookworm-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates libssl3 \
+    ca-certificates libssl3 curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/target/release/taniscope /app/taniscope
 COPY --from=frontend /app/public /app/public
+COPY --from=builder /app/resources/views /app/resources/views
 COPY --from=builder /app/database /app/database
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
-    PORT=8000
+    SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=8000
 
 EXPOSE 8000
 CMD ["/app/taniscope"]
 ```
-
-*(Jika Laravel Rust menghasilkan folder view tambahan atau memerlukan `bootstrap/ssr`, tambahkan instruksi `COPY` yang sesuai pada Stage 3.)*
 
 ---
 
@@ -86,15 +88,16 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
-      PORT: "8000"
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8000"
     healthcheck:
-      test: ["CMD-SHELL", "exit 0"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/up || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
 ```
 
-> **Catatan `env_file`:** File `.env` produksi dibuat langsung di server ZimaOS (jangan pernah di-commit ke GitHub). Pastikan `DATABASE_URL` menggunakan **Supabase Session Pooler port `5432`**.
+> **Catatan `env_file` & Proxy:** File `.env` produksi dibuat langsung di server ZimaOS (jangan pernah di-commit ke GitHub). Pastikan `DATABASE_URL` menggunakan **Supabase Session Pooler port `5432`**. Backend di `src/app.rs` sudah mengaktifkan `trust_proxies(["*"])` (untuk Cloudflare Tunnel HTTPS & IP klien) serta `trust_hosts` dinamis (`APP_URL` + subdomain + `127.0.0.1` + `localhost`) sehingga healthcheck `/up` dan proteksi *Host header* berjalan aman di produksi.
 
 ---
 
@@ -121,14 +124,30 @@ Push image `ghcr.io/<username>/taniscope:latest` dari laptop (atau GitHub Action
 ## 5. Setup Cloudflare Tunnel (Publikasi HTTPS Tanpa Port Forwarding)
 1. Pasang **Cloudflare Tunnel (`cloudflared`)** dari App Store ZimaOS (atau jalankan sebagai container).
 2. Di dashboard **Cloudflare Zero Trust → Networks → Tunnels**, arahkan **Public Hostname** (misalnya `taniscope.domainmu.com`) ke service internal: `http://<IP-NUC>:8000` (atau `http://taniscope:8000` jika satu Docker network).
-3. Pastikan `APP_URL` di `.env` produksi sudah menggunakan `https://taniscope.domainmu.com`.
+3. Pastikan `APP_URL` di `.env` produksi sudah menggunakan `https://taniscope.domainmu.com` (agar `SESSION_SECURE_COOKIE` otomatis aktif di HTTPS dan `TrustHosts` mengizinkan domain publik tersebut).
 
 ---
 
-## 6. Checklist Keamanan Listrik & Pre-Demo (H-1: 28 Desember)
+## 6. Checklist Migrasi & Seed Supabase (Port 5432)
+Saat project Supabase sudah dibuat oleh Fawwaz, jalankan 2 langkah berikut (sekali saja dari container atau laptop dev dengan `.env` yang menunjuk ke **Session Pooler port `5432`**):
+
+```bash
+# 1. Pastikan APP_KEY sudah terisi di .env (jika belum, generate sekali):
+docker exec taniscope /app/taniscope key:generate --show
+
+# 2. Jalankan migrasi 5 tabel + seed akun demo & 15 petak Indramayu (idempoten):
+docker exec taniscope /app/taniscope migrate --force
+docker exec taniscope /app/taniscope db:seed
+```
+
+> **Peringatan Port Supabase:** Gunakan connection string **Session Pooler (`:5432`)**, **BUKAN** Transaction Pooler (`:6543`), karena driver SQL Rust memakai *prepared statements*.
+
+---
+
+## 7. Checklist Keamanan Listrik & Pre-Demo (H-1: 28 Desember)
 - [ ] BIOS Intel NUC diatur ke **Restore on AC Power Loss → Power On** agar otomatis menyala setelah mati lampu.
-- [ ] Container berjalan dengan `restart: unless-stopped`.
+- [ ] Container berjalan dengan `restart: unless-stopped` dan status `healthy` (`GET /up` → `200`).
 - [ ] Akses URL publik HTTPS dari jaringan lain (HP / kuota seluler) untuk memastikan tunnel normal.
-- [ ] Uji 2 tombol **Quick Demo Login** (`Demo Petani` dan `Demo Admin / Penyuluh`).
-- [ ] Pastikan 10–15 poligon sampel, laporan scouting, data harga pasar, dan cache cuaca sudah terisi di Supabase.
+- [ ] Uji 2 tombol **Quick Demo Login** (`Demo Petani` → `/map` dan `Demo Admin / Penyuluh` → `/dashboard`).
+- [ ] Pastikan 15 poligon sampel Indramayu, 5 laporan scouting, 12 data harga pasar, dan 15 cache cuaca sudah terisi di Supabase.
 - [ ] Rekam **video demo cadangan** berdurasi 3–5 menit sebagai antisipasi jika listrik/internet rumah bermasalah saat presentasi.

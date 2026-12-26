@@ -4,11 +4,12 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     dashboard, demo_seeds, demo_sessions, field_scouting, field_weather, fields, home, map,
-    market_prices, registrations, scouting_statuses, sessions,
+    market_prices, readiness, registrations, scouting_statuses, sessions,
 };
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::index);
+    route.get("/ready", readiness::show);
 
     route.get("/login", sessions::create);
     route.post("/login", sessions::store);

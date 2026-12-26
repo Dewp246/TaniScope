@@ -37,18 +37,28 @@ async fn admin_can_seed_sample_dataset_idempotently(app: Application) -> laravel
         .filter(Field::user_id.eq(petani_two.id))
         .get()
         .await?;
-    assert_eq!(petani_fields.len(), 7);
-    assert_eq!(petani_two_fields.len(), 5);
+    assert_eq!(petani_fields.len(), 6);
+    assert_eq!(petani_two_fields.len(), 9);
+
+    let all_fields = Field::query().get().await?;
+    assert!(all_fields.iter().any(|f| f.status == "sehat"));
+    assert!(all_fields.iter().any(|f| f.status == "waspada"));
+    assert!(all_fields.iter().any(|f| f.status == "kritis"));
 
     let reports = ScoutingReport::query().get().await?;
-    assert_eq!(reports.len(), 6);
+    assert_eq!(reports.len(), 5);
 
     let caches = WeatherCache::query().get().await?;
-    assert_eq!(caches.len(), 12);
+    assert_eq!(caches.len(), 15);
     assert!(caches.iter().filter(|c| c.has_warning).count() >= 2);
+    assert!(
+        caches
+            .iter()
+            .all(|c| c.payload_json.get("source").and_then(|v| v.as_str()) == Some("fallback"))
+    );
 
     let prices = MarketPrice::query().get().await?;
-    assert_eq!(prices.len(), 8);
+    assert_eq!(prices.len(), 12);
     assert!(prices.iter().any(|p| p.stock_status == "surplus"));
     assert!(prices.iter().any(|p| p.stock_status == "aman"));
     assert!(prices.iter().any(|p| p.stock_status == "defisit"));
@@ -59,10 +69,10 @@ async fn admin_can_seed_sample_dataset_idempotently(app: Application) -> laravel
         .await
         .assert_redirect();
 
-    app.assert_database_count("fields", 12).await;
-    app.assert_database_count("scouting_reports", 6).await;
-    app.assert_database_count("weather_cache", 12).await;
-    app.assert_database_count("market_prices", 8).await;
+    app.assert_database_count("fields", 15).await;
+    app.assert_database_count("scouting_reports", 5).await;
+    app.assert_database_count("weather_cache", 15).await;
+    app.assert_database_count("market_prices", 12).await;
 
     Ok(())
 }
@@ -138,7 +148,7 @@ async fn end_to_end_demo_role_switch_flow(app: Application) -> laravel::Result<(
         .await
         .assert_ok()
         .assert_inertia()
-        .has_count("fields", 7);
+        .has_count("fields", 6);
 
     app.post("/login/demo")
         .acting_as(&petani)
@@ -151,14 +161,14 @@ async fn end_to_end_demo_role_switch_flow(app: Application) -> laravel::Result<(
         .await
         .assert_ok()
         .assert_inertia()
-        .has_count("fields", 12);
+        .has_count("fields", 15);
 
     app.get("/dashboard")
         .acting_as(&demo_admin)
         .await
         .assert_ok()
         .assert_inertia()
-        .equals("kpi.total_fields", 12);
+        .equals("kpi.total_fields", 15);
 
     Ok(())
 }
@@ -208,6 +218,95 @@ async fn invalid_enum_values_in_database_data_json_fall_back_to_builtin_dataset(
 
     assert_eq!(summary.fields_created, 12);
     assert_eq!(summary.market_prices_created, 8);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_or_dangling_scouting_sample_json_falls_back_or_skips_safely(
+    _app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let valid_field = json!([{
+        "id": 10,
+        "user_id": 1,
+        "name": "Sawah Uji Scouting",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-15",
+        "estimated_harvest_date": "2027-01-20",
+        "area_ha": 1.5,
+        "estimated_yield_ton": 7.5,
+        "farmer_price_per_kg": 6500,
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [[[108.32, -6.32], [108.33, -6.32], [108.33, -6.33], [108.32, -6.32]]]
+        },
+        "centroid_lat": -6.325,
+        "centroid_lng": 108.325
+    }]);
+    let valid_price = json!([{
+        "commodity": "Padi",
+        "region": "Lohbener, Indramayu",
+        "avg_farmer_price": 6500,
+        "market_price": 7300,
+        "het_price": 0,
+        "stock_status": "surplus"
+    }]);
+
+    // Case 1: invalid enum in scouting_reports_sample.json falls back cleanly without 500
+    let temp_invalid = std::env::temp_dir().join(format!("taniscope-scouting-invalid-{}", admin.id));
+    std::fs::create_dir_all(&temp_invalid)?;
+    std::fs::write(temp_invalid.join("fields_sample.json"), valid_field.to_string())?;
+    std::fs::write(
+        temp_invalid.join("market_prices_sample.json"),
+        valid_price.to_string(),
+    )?;
+    std::fs::write(
+        temp_invalid.join("scouting_reports_sample.json"),
+        json!([{
+            "field_id": 10,
+            "lat": -6.325,
+            "lng": 108.325,
+            "issue_type": "meteor",
+            "severity": "tinggi",
+            "notes": "Enum tidak valid",
+            "status": "open"
+        }])
+        .to_string(),
+    )?;
+
+    let summary_invalid = seed_sample_dataset_from_dir(&admin, &temp_invalid).await?;
+    let _ = std::fs::remove_dir_all(&temp_invalid);
+    assert_eq!(summary_invalid.fields_created, 1);
+    assert_eq!(summary_invalid.market_prices_created, 1);
+
+    // Case 2: valid enum but dangling field_id skips cleanly without FK error
+    let temp_dangling =
+        std::env::temp_dir().join(format!("taniscope-scouting-dangling-{}", admin.id));
+    std::fs::create_dir_all(&temp_dangling)?;
+    std::fs::write(temp_dangling.join("fields_sample.json"), valid_field.to_string())?;
+    std::fs::write(
+        temp_dangling.join("market_prices_sample.json"),
+        valid_price.to_string(),
+    )?;
+    std::fs::write(
+        temp_dangling.join("scouting_reports_sample.json"),
+        json!([{
+            "field_id": 999,
+            "lat": -6.325,
+            "lng": 108.325,
+            "issue_type": "hama",
+            "severity": "sedang",
+            "notes": "Field tidak ditemukan",
+            "status": "open"
+        }])
+        .to_string(),
+    )?;
+
+    let summary_dangling = seed_sample_dataset_from_dir(&admin, &temp_dangling).await?;
+    let _ = std::fs::remove_dir_all(&temp_dangling);
+    assert_eq!(summary_dangling.scouting_reports_created, 0);
 
     Ok(())
 }

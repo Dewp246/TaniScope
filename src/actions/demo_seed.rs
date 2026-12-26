@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use laravel::model::create;
 use laravel::time::ToSpan;
@@ -30,6 +31,10 @@ pub struct SeedSummary {
 #[derive(Debug, Clone, Deserialize)]
 struct SeedFieldRow {
     #[serde(default)]
+    id: Option<u64>,
+    #[serde(default)]
+    user_id: Option<u64>,
+    #[serde(default)]
     owner_email: Option<String>,
     name: String,
     region: String,
@@ -52,6 +57,21 @@ struct SeedMarketPriceRow {
     market_price: i32,
     het_price: i32,
     stock_status: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SeedScoutingRow {
+    field_id: u64,
+    lat: f64,
+    lng: f64,
+    issue_type: String,
+    severity: String,
+    #[serde(default)]
+    notes: String,
+    #[serde(default)]
+    recommendation: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
 }
 
 impl SeedFieldRow {
@@ -84,6 +104,25 @@ impl SeedMarketPriceRow {
                 "Padi" | "Jagung" | "Cabai" | "Bawang Merah"
             )
             && matches!(self.stock_status.as_str(), "surplus" | "aman" | "defisit")
+    }
+}
+
+impl SeedScoutingRow {
+    fn is_valid(&self) -> bool {
+        self.lat.is_finite()
+            && (-90.0..=90.0).contains(&self.lat)
+            && self.lng.is_finite()
+            && (-180.0..=180.0).contains(&self.lng)
+            && matches!(
+                self.issue_type.as_str(),
+                "hama" | "genangan" | "kekeringan" | "penyakit"
+            )
+            && matches!(self.severity.as_str(), "rendah" | "sedang" | "tinggi")
+            && self.notes.chars().count() <= 2000
+            && self
+                .status
+                .as_deref()
+                .is_none_or(|status| matches!(status, "open" | "ditindaklanjuti" | "selesai"))
     }
 }
 
@@ -135,26 +174,38 @@ pub async fn seed_sample_dataset_from_dir(
     let users = seed_demo_users().await?;
     let mut summary = SeedSummary::default();
 
-    let field_rows = load_json_or_fallback::<SeedFieldRow, _, _>(
-        &data_dir.join("fields.json"),
+    let field_rows = load_first_existing_json_or_fallback::<SeedFieldRow, _, _>(
+        &[
+            data_dir.join("fields_sample.json"),
+            data_dir.join("fields.json"),
+        ],
         SeedFieldRow::is_valid,
         builtin_sample_fields,
     );
-    let price_rows = load_json_or_fallback::<SeedMarketPriceRow, _, _>(
-        &data_dir.join("market_prices.json"),
+    let price_rows = load_first_existing_json_or_fallback::<SeedMarketPriceRow, _, _>(
+        &[
+            data_dir.join("market_prices_sample.json"),
+            data_dir.join("market_prices.json"),
+        ],
         SeedMarketPriceRow::is_valid,
         builtin_sample_market_prices,
     );
 
-    let mut seeded_fields: Vec<Field> = Vec::with_capacity(field_rows.len());
+    let mut seeded_fields: Vec<(u64, Field)> = Vec::with_capacity(field_rows.len());
+    let mut sample_field_map: HashMap<u64, Field> = HashMap::with_capacity(field_rows.len());
 
     for (idx, row) in field_rows.into_iter().enumerate() {
+        let sample_id = row.id.unwrap_or((idx + 1) as u64);
         let owner = match row.owner_email.as_deref() {
             Some("poktan2@taniscope.id") => &users.petani_two,
             Some(email) if email == users.admin.email => &users.admin,
             Some(_) => &users.petani,
-            None if idx >= 7 => &users.petani_two,
-            None => &users.petani,
+            None => match row.user_id {
+                Some(1) => &users.petani,
+                Some(_) => &users.petani_two,
+                None if idx >= 7 => &users.petani_two,
+                None => &users.petani,
+            },
         };
 
         let existing = Field::query()
@@ -197,20 +248,24 @@ pub async fn seed_sample_dataset_from_dir(
             created
         };
 
-        seeded_fields.push(field);
+        sample_field_map.insert(sample_id, field.clone());
+        seeded_fields.push((sample_id, field));
     }
 
-    for (idx, field) in seeded_fields.iter().enumerate() {
+    let wind_warning_idx = if seeded_fields.len() >= 10 { 9 } else { 8 };
+    for (idx, (_, field)) in seeded_fields.iter().enumerate() {
         let existing_cache = WeatherCache::query()
             .filter(WeatherCache::field_id.eq(field.id))
             .first()
             .await?;
 
         if existing_cache.is_none() {
-            let payload = match idx {
-                1 => warning_flood_payload(field.centroid_lat, field.centroid_lng),
-                8 => warning_wind_payload(field.centroid_lat, field.centroid_lng),
-                _ => fallback_weather_payload(field.centroid_lat, field.centroid_lng),
+            let payload = if idx == 1 {
+                warning_flood_payload(field.centroid_lat, field.centroid_lng)
+            } else if idx == wind_warning_idx {
+                warning_wind_payload(field.centroid_lat, field.centroid_lng)
+            } else {
+                fallback_weather_payload(field.centroid_lat, field.centroid_lng)
             };
             let (has_warning, warning_message) = evaluate_weather_warnings(&payload);
 
@@ -227,63 +282,24 @@ pub async fn seed_sample_dataset_from_dir(
         }
     }
 
-    let scouting_specs = [
-        (
-            0usize,
-            "hama",
-            "tinggi",
-            "Serangan wereng batang coklat di sisi timur petak.",
-            "open",
-        ),
-        (
-            1usize,
-            "genangan",
-            "sedang",
-            "Saluran tersier meluap setelah hujan deras semalam.",
-            "ditindaklanjuti",
-        ),
-        (
-            2usize,
-            "penyakit",
-            "rendah",
-            "Bercak daun ringan ditemukan pada beberapa rumpun tepi.",
-            "open",
-        ),
-        (
-            3usize,
-            "kekeringan",
-            "sedang",
-            "Tanah retak halus di bagian hulu blok, perlu giliran irigasi.",
-            "open",
-        ),
-        (
-            7usize,
-            "hama",
-            "tinggi",
-            "Ulat grayak menyerang daun muda pada blok jagung utara.",
-            "ditindaklanjuti",
-        ),
-        (
-            8usize,
-            "genangan",
-            "sedang",
-            "Genangan 15 cm di petak bawah mendekati jalur pembuangan.",
-            "open",
-        ),
-    ];
+    let scouting_rows = load_first_existing_json_or_fallback::<SeedScoutingRow, _, _>(
+        &[data_dir.join("scouting_reports_sample.json")],
+        SeedScoutingRow::is_valid,
+        || builtin_scouting_rows(&seeded_fields),
+    );
 
-    for (field_idx, issue_type, severity, notes, status) in scouting_specs {
-        let Some(field) = seeded_fields.get(field_idx) else {
+    for row in scouting_rows {
+        let Some(field) = sample_field_map.get(&row.field_id) else {
             continue;
         };
 
-        let pin_lat = round_5(field.centroid_lat + 0.0003);
-        let pin_lng = round_5(field.centroid_lng + 0.0003);
+        let pin_lat = round_5(row.lat);
+        let pin_lng = round_5(row.lng);
 
         let exists = ScoutingReport::query()
             .filter(
                 ScoutingReport::field_id.eq(field.id)
-                    & ScoutingReport::issue_type.eq(issue_type)
+                    & ScoutingReport::issue_type.eq(&row.issue_type)
                     & ScoutingReport::lat.eq(pin_lat)
                     & ScoutingReport::lng.eq(pin_lng),
             )
@@ -291,15 +307,24 @@ pub async fn seed_sample_dataset_from_dir(
             .await?;
 
         if !exists {
+            let recommendation = row
+                .recommendation
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| recommendation_for(&row.issue_type, &row.severity).to_string());
+            let status = row.status.as_deref().unwrap_or("open");
+
             create!(ScoutingReport {
                 field_id: field.id,
                 user_id: field.user_id,
                 lat: pin_lat,
                 lng: pin_lng,
-                issue_type: issue_type,
-                severity: severity,
-                notes: notes,
-                recommendation: recommendation_for(issue_type, severity),
+                issue_type: row.issue_type,
+                severity: row.severity,
+                notes: row.notes,
+                recommendation: recommendation,
                 status: status,
             })
             .await?;
@@ -307,7 +332,7 @@ pub async fn seed_sample_dataset_from_dir(
         }
     }
 
-    for field in &seeded_fields {
+    for (_, field) in &seeded_fields {
         recalculate_field_status(field.id).await?;
     }
 
@@ -360,15 +385,19 @@ async fn find_or_create_user(
     Ok(user)
 }
 
-fn load_json_or_fallback<T, V, F>(path: &Path, is_valid: V, fallback: F) -> Vec<T>
+fn load_first_existing_json_or_fallback<T, V, F>(
+    paths: &[PathBuf],
+    is_valid: V,
+    fallback: F,
+) -> Vec<T>
 where
     T: for<'de> Deserialize<'de>,
     V: Fn(&T) -> bool,
     F: FnOnce() -> Vec<T>,
 {
-    if !path.exists() {
+    let Some(path) = paths.iter().find(|candidate| candidate.exists()) else {
         return fallback();
-    }
+    };
 
     match std::fs::read_to_string(path) {
         Ok(content) if !content.trim().is_empty() => match serde_json::from_str::<Vec<T>>(&content)
@@ -393,6 +422,70 @@ where
             fallback()
         }
     }
+}
+
+fn builtin_scouting_rows(seeded_fields: &[(u64, Field)]) -> Vec<SeedScoutingRow> {
+    let specs = [
+        (
+            0usize,
+            "hama",
+            "tinggi",
+            "Serangan wereng batang coklat di sisi timur petak.",
+            "open",
+        ),
+        (
+            1usize,
+            "genangan",
+            "sedang",
+            "Saluran tersier meluap setelah hujan deras semalam.",
+            "ditindaklanjuti",
+        ),
+        (
+            2usize,
+            "penyakit",
+            "rendah",
+            "Bercak daun ringan ditemukan pada beberapa rumpun tepi.",
+            "open",
+        ),
+        (
+            3usize,
+            "kekeringan",
+            "sedang",
+            "Tanah retak halus di bagian hulu blok, perlu giliran irigasi.",
+            "open",
+        ),
+        (
+            7usize,
+            "hama",
+            "tinggi",
+            "Ulat grayak menyerang daun muda pada blok jagung utara.",
+            "ditindaklanjuti",
+        ),
+        (
+            8usize,
+            "genangan",
+            "sedang",
+            "Genangan 15 cm di petak bawah mendekati jalur pembuangan.",
+            "open",
+        ),
+    ];
+
+    specs
+        .into_iter()
+        .filter_map(|(field_idx, issue_type, severity, notes, status)| {
+            let (sample_id, field) = seeded_fields.get(field_idx)?;
+            Some(SeedScoutingRow {
+                field_id: *sample_id,
+                lat: round_5(field.centroid_lat + 0.0003),
+                lng: round_5(field.centroid_lng + 0.0003),
+                issue_type: issue_type.to_string(),
+                severity: severity.to_string(),
+                notes: notes.to_string(),
+                recommendation: None,
+                status: Some(status.to_string()),
+            })
+        })
+        .collect()
 }
 
 fn builtin_sample_fields() -> Vec<SeedFieldRow> {
@@ -571,6 +664,8 @@ fn builtin_sample_fields() -> Vec<SeedFieldRow> {
                 centroid_lat,
                 centroid_lng,
             )| SeedFieldRow {
+                id: None,
+                user_id: None,
                 owner_email: Some(owner_email.to_string()),
                 name: name.to_string(),
                 region: region.to_string(),
@@ -678,6 +773,7 @@ fn rect_polygon(center_lng: f64, center_lat: f64, half_size: f64) -> Value {
 fn warning_flood_payload(lat: f64, lng: f64) -> Value {
     let dates = next_7_dates();
     json!({
+        "source": "fallback",
         "latitude": lat,
         "longitude": lng,
         "timezone": "Asia/Jakarta",
@@ -694,6 +790,7 @@ fn warning_flood_payload(lat: f64, lng: f64) -> Value {
 fn warning_wind_payload(lat: f64, lng: f64) -> Value {
     let dates = next_7_dates();
     json!({
+        "source": "fallback",
         "latitude": lat,
         "longitude": lng,
         "timezone": "Asia/Jakarta",

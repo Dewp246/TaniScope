@@ -14,8 +14,7 @@ async fn admin_can_crud_market_prices_and_changes_reflect_on_home(
         .await
         .assert_ok()
         .assert_inertia();
-    assert_eq!(page.page().component, "Prices");
-    page.has_count("market_prices", 0);
+    page.component("Prices").has_count("market_prices", 0);
 
     app.post("/prices")
         .acting_as(&admin)
@@ -105,6 +104,15 @@ async fn petani_is_forbidden_from_prices_management(app: Application) -> laravel
             "market_price": 12000,
             "het_price": 12500,
             "stock_status": "aman"
+        }))
+        .await
+        .assert_status(403);
+
+    app.post("/prices")
+        .acting_as(&petani)
+        .json(json!({
+            "commodity": "Invalid",
+            "market_price": -5
         }))
         .await
         .assert_status(403);

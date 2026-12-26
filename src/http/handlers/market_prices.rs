@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use crate::models::{MarketPrice, MarketPricePolicy, User};
 
 #[laravel::input]
-#[validate(authenticated)]
+#[validate(authorize(MarketPricePolicy::manage))]
 pub struct MarketPriceInput {
     #[validate(required, one_of(["Padi", "Jagung", "Cabai", "Bawang Merah"]))]
     pub commodity: String,
@@ -37,8 +37,6 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<MarketPriceInput>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(MarketPricePolicy::manage, ()).await?;
-
     create!(MarketPrice {
         commodity: form.commodity,
         region: form.region,
@@ -61,8 +59,6 @@ pub async fn update(
     mut market_price: MarketPrice,
     Valid(form): Valid<MarketPriceInput>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(MarketPricePolicy::manage, ()).await?;
-
     update!(market_price {
         commodity: form.commodity,
         region: form.region,

@@ -180,6 +180,12 @@ async fn scouting_routes_enforce_rbac(app: Application) -> laravel::Result<()> {
         .assert_status(403);
 
     app.patch(format!("/scouting/{}/status", report.id))
+        .acting_as(&petani_a)
+        .json(json!({ "status": "bogus" }))
+        .await
+        .assert_status(403);
+
+    app.patch(format!("/scouting/{}/status", report.id))
         .acting_as(&admin)
         .json(json!({ "status": "ditindaklanjuti" }))
         .await

@@ -23,13 +23,13 @@ pub async fn store(
     }
 
     let users = seed_demo_users().await?;
-    let target = if form.role == "admin" {
-        &users.admin
+    let (target, destination) = if form.role == "admin" {
+        (&users.admin, "/dashboard")
     } else {
-        &users.petani
+        (&users.petani, "/map")
     };
 
     auth.login(target).await?;
 
-    Ok(Redirect::to("/map"))
+    Ok(Redirect::to(destination))
 }

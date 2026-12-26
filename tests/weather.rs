@@ -56,6 +56,7 @@ async fn weather_endpoint_fetches_open_meteo_caches_for_6_hours_and_refreshes_af
     assert_eq!(body["field_id"], field.id);
     assert_eq!(body["has_warning"], false);
     assert!(body["warning_message"].is_null());
+    assert_eq!(body["payload_json"]["source"], "open-meteo");
     assert!(body["payload_json"]["daily"]["time"].is_array());
     assert!(body["fetched_at"].is_string());
     http.assert_sent_count(1);
@@ -168,6 +169,7 @@ async fn weather_returns_200_fallback_payload_when_open_meteo_fails_with_no_prio
     assert_eq!(body["field_id"], field.id);
     assert_eq!(body["has_warning"], false);
     assert!(body["warning_message"].is_null());
+    assert_eq!(body["payload_json"]["source"], "fallback");
     assert_eq!(
         body["payload_json"]["daily"]["time"]
             .as_array()

@@ -7,10 +7,16 @@ async fn login_page_renders_with_demo_enabled_and_redirects_authenticated_users(
     app: Application,
 ) -> laravel::Result<()> {
     let login_page = app.get("/login").await.assert_ok().assert_inertia();
-    assert_eq!(login_page.page().component, "Login");
     login_page
+        .component("Login")
         .equals("demo_enabled", true)
         .equals("auth.user", Value::Null);
+
+    app.get("/register")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Register");
 
     let petani = User::factory().petani().create().await?;
     app.get("/login")
@@ -111,7 +117,7 @@ async fn quick_demo_login_works_for_guests_and_allows_switching_roles(
         .acting_as(&demo_petani)
         .json(json!({ "role": "admin" }))
         .await
-        .assert_redirect_to("/map");
+        .assert_redirect_to("/dashboard");
 
     let demo_admin = User::query()
         .filter(User::email.eq("admin@taniscope.id"))
@@ -138,7 +144,13 @@ async fn quick_demo_login_returns_403_when_demo_disabled() {
 async fn static_build_assets_receive_immutable_cache_headers(
     app: Application,
 ) -> laravel::Result<()> {
-    let response = app.get("/build/manifest.json").await;
+    let asset_name = std::fs::read_dir("public/build/assets")?
+        .filter_map(Result::ok)
+        .find(|entry| entry.file_type().is_ok_and(|ft| ft.is_file()))
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .expect("expected a built asset in public/build/assets");
+
+    let response = app.get(format!("/build/assets/{asset_name}")).await;
     response.assert_ok();
     response.assert_header("cache-control", "public, max-age=31536000, immutable");
 

@@ -8,7 +8,7 @@ pub use handle_inertia_requests::HandleInertiaRequests;
 #[middleware]
 pub async fn cache_static_assets(request: Request, next: Next) -> Response {
     let is_static_build = matches!(*request.method(), Method::GET | Method::HEAD)
-        && request.uri().path().starts_with("/build/");
+        && request.uri().path().starts_with("/build/assets/");
 
     let mut response = next.run(request).await;
 

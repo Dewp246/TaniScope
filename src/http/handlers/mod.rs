@@ -10,4 +10,3 @@ pub mod market_prices;
 pub mod registrations;
 pub mod scouting_statuses;
 pub mod sessions;
-pub mod welcome;

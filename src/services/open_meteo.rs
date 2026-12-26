@@ -71,6 +71,7 @@ pub fn fallback_weather_payload(lat: f64, lng: f64) -> Value {
         .collect();
 
     json!({
+        "source": "fallback",
         "latitude": lat,
         "longitude": lng,
         "timezone": "Asia/Jakarta",
@@ -144,7 +145,10 @@ pub async fn get_or_refresh_weather(field: &Field) -> laravel::Result<WeatherCac
         }
     };
 
-    if let Some(payload) = parsed_payload {
+    if let Some(mut payload) = parsed_payload {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("source".to_string(), Value::String("open-meteo".to_string()));
+        }
         let (has_warning, warning_message) = evaluate_weather_warnings(&payload);
         let saved =
             upsert_weather_cache(field.id, payload, has_warning, warning_message, now).await?;

@@ -13,7 +13,7 @@ Dokumen ini mengunci nama route, format request, struktur *Inertia props*, dan i
 | `GET` | `/` | Publik (`guest`, `petani`, `admin`) | Inertia page `Home` — peta publik (*read-only*) & tabel transparansi harga. |
 | `GET` | `/login` | Publik | Inertia page `Login` — form login + 2 tombol *Quick Demo Login*. |
 | `POST` | `/login` | Publik | Autentikasi email + password, redirect ke `/map`. |
-| `POST` | `/login/demo` | Publik | Demo login 1-klik (`{ role: "petani" \| "admin" }`), redirect ke `/map`. |
+| `POST` | `/login/demo` | Publik | Demo login 1-klik (`{ role: "petani" \| "admin" }`), redirect `petani` ke `/map` dan `admin` ke `/dashboard`. |
 | `GET` | `/register` | Publik | Inertia page `Register` — registrasi akun baru (default role `'petani'`). |
 | `POST` | `/register` | Publik | Simpan user baru & auto-login, redirect ke `/map`. |
 | `POST` | `/logout` | Auth | Akhiri sesi, redirect ke `/`. |
@@ -102,6 +102,7 @@ export interface MarketPriceItem {
 export interface WeatherCacheItem {
   field_id: number | string;
   payload_json: {
+    source?: 'open-meteo' | 'fallback';
     latitude: number;
     longitude: number;
     timezone: string;

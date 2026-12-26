@@ -3,22 +3,19 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::actions::scouting::recalculate_field_status;
-use crate::models::{ScoutingReport, ScoutingReportPolicy, User};
+use crate::models::{ScoutingReport, ScoutingReportPolicy};
 
 #[laravel::input]
-#[validate(authenticated)]
+#[validate(authorize(ScoutingReportPolicy::update_status))]
 pub struct UpdateScoutingStatus {
     #[validate(required, one_of(["open", "ditindaklanjuti", "selesai"]))]
     pub status: String,
 }
 
 pub async fn update(
-    Authenticated(user): Authenticated<User>,
     mut report: ScoutingReport,
     Valid(form): Valid<UpdateScoutingStatus>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(ScoutingReportPolicy::update_status, ()).await?;
-
     let field_id = report.field_id;
     update!(report {
         status: form.status,

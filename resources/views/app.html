@@ -5,14 +5,15 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#5C6F2B">
         <link rel="manifest" href="/manifest.json">
+        <link rel="icon" href="/favicon.ico">
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i&display=swap">
+        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600,700&amp;display=swap">
 
         {{ vite_react_refresh() }}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
         {{ inertia_head }}
     </head>
-    <body class="antialiased">
+    <body class="bg-[#F5EFE3] text-[#232B14] antialiased selection:bg-[#5C6F2B]/20 selection:text-[#232B14]">
         {{ inertia }}
     </body>
 </html>

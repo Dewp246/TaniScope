@@ -1,0 +1,134 @@
+[
+    {
+        "id": 1,
+        "commodity": "Padi",
+        "region": "Lohbener, Indramayu",
+        "avg_farmer_price": 6500,
+        "market_price": 7300,
+        "het_price": 0,
+        "stock_status": "surplus",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 2,
+        "commodity": "Jagung",
+        "region": "Lohbener, Indramayu",
+        "avg_farmer_price": 5500,
+        "market_price": 6800,
+        "het_price": 0,
+        "stock_status": "aman",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 3,
+        "commodity": "Cabai",
+        "region": "Lohbener, Indramayu",
+        "avg_farmer_price": 38000,
+        "market_price": 47000,
+        "het_price": 0,
+        "stock_status": "defisit",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 4,
+        "commodity": "Bawang Merah",
+        "region": "Lohbener, Indramayu",
+        "avg_farmer_price": 26500,
+        "market_price": 32500,
+        "het_price": 0,
+        "stock_status": "aman",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 5,
+        "commodity": "Padi",
+        "region": "Losarang, Indramayu",
+        "avg_farmer_price": 6400,
+        "market_price": 7500,
+        "het_price": 7800,
+        "stock_status": "aman",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 6,
+        "commodity": "Jagung",
+        "region": "Losarang, Indramayu",
+        "avg_farmer_price": 5400,
+        "market_price": 6600,
+        "het_price": 6800,
+        "stock_status": "surplus",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 7,
+        "commodity": "Cabai",
+        "region": "Losarang, Indramayu",
+        "avg_farmer_price": 37000,
+        "market_price": 45500,
+        "het_price": 46000,
+        "stock_status": "aman",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 8,
+        "commodity": "Bawang Merah",
+        "region": "Losarang, Indramayu",
+        "avg_farmer_price": 26000,
+        "market_price": 31800,
+        "het_price": 35000,
+        "stock_status": "surplus",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 9,
+        "commodity": "Padi",
+        "region": "Jatibarang, Indramayu",
+        "avg_farmer_price": 6700,
+        "market_price": 8100,
+        "het_price": 7800,
+        "stock_status": "defisit",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 10,
+        "commodity": "Jagung",
+        "region": "Jatibarang, Indramayu",
+        "avg_farmer_price": 5700,
+        "market_price": 7100,
+        "het_price": 6800,
+        "stock_status": "defisit",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 11,
+        "commodity": "Cabai",
+        "region": "Jatibarang, Indramayu",
+        "avg_farmer_price": 40000,
+        "market_price": 51000,
+        "het_price": 48000,
+        "stock_status": "defisit",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    },
+    {
+        "id": 12,
+        "commodity": "Bawang Merah",
+        "region": "Jatibarang, Indramayu",
+        "avg_farmer_price": 27500,
+        "market_price": 34000,
+        "het_price": 35000,
+        "stock_status": "aman",
+        "updated_by": 2,
+        "recorded_at": "2026-12-25T08:00:00+07:00"
+    }
+]

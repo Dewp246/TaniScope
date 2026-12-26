@@ -1,0 +1,67 @@
+[
+    {
+        "id": 1,
+        "field_id": 1,
+        "user_id": 1,
+        "lat": -6.38248,
+        "lng": 108.28918,
+        "issue_type": "genangan",
+        "severity": "sedang",
+        "notes": "Air menggenang di dekat saluran irigasi sebelah timur sejak pagi.",
+        "recommendation": "Periksa saluran keluar air. Catat perubahan tinggi genangan dan laporkan hasilnya ke penyuluh.",
+        "status": "open",
+        "created_at": "2026-12-25T08:15:00+07:00"
+    },
+    {
+        "id": 2,
+        "field_id": 3,
+        "user_id": 1,
+        "lat": -6.38288,
+        "lng": 108.29275,
+        "issue_type": "hama",
+        "severity": "tinggi",
+        "notes": "Ditemukan koloni wereng batang coklat di tepi selatan petak utama.",
+        "recommendation": "Isolasi area terdampak, segera laporkan ke Penyuluh Pertanian untuk tindakan pengendalian massal dan rekomendasi pestisida sesuai dosis.",
+        "status": "ditindaklanjuti",
+        "created_at": "2026-12-24T10:30:00+07:00"
+    },
+    {
+        "id": 3,
+        "field_id": 5,
+        "user_id": 1,
+        "lat": -6.3826,
+        "lng": 108.2871,
+        "issue_type": "penyakit",
+        "severity": "rendah",
+        "notes": "Bercak daun ringan pada bagian sudut barat pematang.",
+        "recommendation": "Buang bagian daun/batang bergejala ringan dan perbaiki jarak tanam atau sirkulasi udara.",
+        "status": "selesai",
+        "created_at": "2026-12-23T09:00:00+07:00"
+    },
+    {
+        "id": 4,
+        "field_id": 2,
+        "user_id": 1,
+        "lat": -6.38112,
+        "lng": 108.29105,
+        "issue_type": "genangan",
+        "severity": "rendah",
+        "notes": "Genangan tipis pasca hujan sore kemarin di sisi utara.",
+        "recommendation": "Bersihkan saluran drainase tepi agar aliran air permukaan tetap lancar.",
+        "status": "open",
+        "created_at": "2026-12-24T16:40:00+07:00"
+    },
+    {
+        "id": 5,
+        "field_id": 9,
+        "user_id": 4,
+        "lat": -6.47195,
+        "lng": 108.3195,
+        "issue_type": "penyakit",
+        "severity": "tinggi",
+        "notes": "Gejala antraknosa menyebar cepat pada buah cabai matang.",
+        "recommendation": "Karantina petak sakit, musnahkan tanaman terinfeksi berat agar tidak menular, dan minta pendampingan langsung Penyuluh Dinas.",
+        "status": "open",
+        "created_at": "2026-12-25T07:20:00+07:00"
+    }
+]

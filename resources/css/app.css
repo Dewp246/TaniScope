@@ -10,23 +10,254 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Inter', 'Segoe UI', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --font-serif: 'Georgia', ui-serif, serif;
 
     /* TaniScope Official Color Palette */
     --color-ivory: #f5efe3;
+    --color-ivory-soft: #eae2d0;
+    --color-ivory-surface: #ece5d2;
     --color-olive: #5c6f2b;
+    --color-olive-dark: #405224;
     --color-harvest: #de802b;
+    --color-harvest-deep: #a6541a;
     --color-sand: #d8c9a8;
     --color-charcoal: #232b14;
     --color-muted-olive: #5e6452;
     --color-terracotta: #c94a38;
+    --color-terracotta-dark: #7a3023;
 }
 
 @layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
     body {
         background-color: var(--color-ivory);
         color: var(--color-charcoal);
+        font-family: var(--font-sans);
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+/* Subtle text shadow only for text placed directly over photography */
+.hero-photo-text-shadow {
+    text-shadow: 0 2px 11px rgba(16, 27, 14, 0.34);
+}
+
+.map-filter-dialog {
+    --picker-duration: 280ms;
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    overflow: visible;
+}
+
+.map-filter-dialog::backdrop {
+    background: rgb(35 43 20 / 24%);
+    opacity: 0;
+    transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-filter-dialog[data-open='true']::backdrop {
+    opacity: 1;
+}
+
+@starting-style {
+    .map-filter-dialog[data-open='true']::backdrop {
+        opacity: 0;
+    }
+}
+
+@media (min-width: 48rem) {
+    .map-filter-dialog {
+        inset: 7rem auto auto 1.5rem;
+        width: min(25rem, calc(100% - 3rem));
+    }
+}
+
+select:focus-visible {
+    outline: 2px solid var(--color-olive);
+    outline-offset: 2px;
+}
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+    select,
+    select::picker(select) {
+        appearance: base-select;
+    }
+
+    select::picker(select) {
+        margin-block: 0.375rem;
+        padding: 0.25rem;
+        border: 1px solid var(--color-sand);
+        border-radius: 0.75rem;
+        background: var(--color-ivory);
+        box-shadow: 0 10px 26px rgb(35 43 20 / 15%);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        select::picker(select) {
+            opacity: 0;
+            translate: 0 -4px;
+            transition:
+                opacity var(--picker-duration, 180ms) ease-out,
+                translate var(--picker-duration, 180ms) cubic-bezier(0.22, 1, 0.36, 1),
+                display var(--picker-duration, 180ms) allow-discrete,
+                overlay var(--picker-duration, 180ms) allow-discrete;
+        }
+
+        select:open::picker(select) {
+            opacity: 1;
+            translate: 0 0;
+        }
+
+        @starting-style {
+            select:open::picker(select) {
+                opacity: 0;
+                translate: 0 -4px;
+            }
+        }
+
+        select + svg,
+        select::picker-icon {
+            transition: rotate var(--picker-duration, 180ms) cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        select:open + svg,
+        select:open::picker-icon {
+            rotate: 180deg;
+        }
+    }
+
+    select::picker-icon {
+        color: var(--color-olive);
+    }
+
+    select:has(+ svg)::picker-icon {
+        display: none;
+    }
+
+    select option {
+        min-height: 2.75rem;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+        color: var(--color-charcoal);
+    }
+
+    select option:checked {
+        background: #e5ebd8;
+        color: var(--color-olive-dark);
+        font-weight: 600;
+    }
+
+    select option:is(:hover, :focus-visible) {
+        background: var(--color-ivory-soft);
+    }
+
+    select option::checkmark {
+        display: none;
+    }
+}
+
+.price-row-action {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-inline: 0.875rem;
+    border-radius: 0.625rem;
+    background: #e5ebd8;
+    color: var(--color-olive-dark);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: background-color 160ms, color 160ms;
+}
+
+.price-row-action:hover {
+    background: var(--color-olive);
+    color: var(--color-ivory);
+}
+
+.price-row-action--delete {
+    background: transparent;
+    color: var(--color-terracotta-dark);
+}
+
+.price-row-action--delete:hover {
+    background: color-mix(in srgb, var(--color-terracotta) 13%, transparent);
+    color: var(--color-terracotta-dark);
+}
+
+.price-row-action:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.price-bar-hint {
+    position: absolute;
+    inset: auto auto 100% 0;
+    z-index: 2;
+    width: max-content;
+    margin-bottom: 0.375rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: 0.5rem;
+    background: var(--color-charcoal);
+    color: var(--color-ivory);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.3;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 140ms;
+}
+
+.price-bar:is(:focus-visible, [aria-pressed='true']) + .price-bar-hint {
+    opacity: 1;
+}
+
+@media (hover: hover) {
+    .price-bar:hover + .price-bar-hint {
+        opacity: 1;
+    }
+}
+
+/* Respect prefers-reduced-motion globally */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after,
+    .map-filter-dialog::backdrop {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Clean print layout for F-07 PDF/Print export */
+@media print {
+    body {
+        background-color: #ffffff !important;
+        color: #232b14 !important;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .print-break-inside-avoid {
+        break-inside: avoid;
     }
 }

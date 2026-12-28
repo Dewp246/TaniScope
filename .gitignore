@@ -22,6 +22,7 @@ pnpm-debug.log*
 .env.*.local
 .env.production
 .env.staging
+.env.testing
 storage/*.key
 
 # Logs, Framework & Temp

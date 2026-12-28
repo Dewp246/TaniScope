@@ -96,6 +96,7 @@ erDiagram
 
 ### Constraint Penting
 - `users.email` bersifat `UNIQUE NOT NULL`.
+- **Penyelarasan Laravel Rust:** Pada migration aktual (`0001_01_01_000000_create_users_table.rs`), kolom hash password memakai nama **`password`** (bertipe `PasswordHash` di `#[derive(Authenticatable)]` + `#[serde(skip)]`) agar autentikasi sesi bawaan Laravel Rust bekerja native tanpa kebocoran ke JSON/Inertia.
 - `weather_cache.field_id` bersifat `UNIQUE NOT NULL` (memudahkan operasi `UPSERT`).
 - Nilai enum dijaga dengan `CHECK` constraint agar data bersih tanpa bergantung pada PostgreSQL `ENUM` type (yang lebih kaku saat migrasi).
 - Nilai numerik positif dijaga: `area_ha > 0`, `estimated_yield_ton >= 0`, harga `>= 0`.

@@ -2,6 +2,16 @@ use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserInfo {
+    pub id: u64,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+    pub region: String,
+}
 
 #[model]
 #[derive(Authenticatable)]
@@ -14,8 +24,28 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[default]
+    pub role: String,
+    #[default]
+    pub region: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl User {
+    pub fn is_admin(&self) -> bool {
+        self.role == "admin"
+    }
+
+    pub fn to_user_info(&self) -> UserInfo {
+        UserInfo {
+            id: self.id,
+            name: self.name.clone(),
+            email: self.email.clone(),
+            role: self.role.clone(),
+            region: self.region.clone(),
+        }
+    }
 }
 
 #[factory(User)]
@@ -28,10 +58,20 @@ impl UserFactory {
             email: fake.unique().email(),
             email_verified_at: laravel::now(),
             password: "password",
+            role: "petani",
+            region: "Indramayu",
         })
     }
 
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+
+    pub fn petani(self) -> Self {
+        self.state(|user, _| user.role("petani").region("Indramayu"))
+    }
+
+    pub fn admin(self) -> Self {
+        self.state(|user, _| user.role("admin").region("Jawa Barat"))
     }
 }

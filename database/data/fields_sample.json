@@ -1,0 +1,422 @@
+[
+    {
+        "id": 1,
+        "user_id": 1,
+        "name": "Sawah Lohbener",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-14",
+        "estimated_harvest_date": "2027-01-12",
+        "area_ha": 1.24,
+        "estimated_yield_ton": 6.2,
+        "farmer_price_per_kg": 6500,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2882, -6.3821],
+                    [108.2896, -6.3818],
+                    [108.2899, -6.3831],
+                    [108.2884, -6.3833],
+                    [108.2882, -6.3821]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38258,
+        "centroid_lng": 108.28903,
+        "created_at": "2026-10-15T08:00:00Z"
+    },
+    {
+        "id": 2,
+        "user_id": 1,
+        "name": "Pematang Utara",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-18",
+        "estimated_harvest_date": "2027-01-18",
+        "area_ha": 0.86,
+        "estimated_yield_ton": 4.3,
+        "farmer_price_per_kg": 6500,
+        "status": "waspada",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2904, -6.3806],
+                    [108.2915, -6.3805],
+                    [108.2917, -6.3816],
+                    [108.2905, -6.3817],
+                    [108.2904, -6.3806]
+                ]
+            ]
+        },
+        "centroid_lat": -6.3811,
+        "centroid_lng": 108.29103,
+        "created_at": "2026-10-19T08:00:00Z"
+    },
+    {
+        "id": 3,
+        "user_id": 1,
+        "name": "Blok Timur",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-10",
+        "estimated_harvest_date": "2027-01-08",
+        "area_ha": 1.15,
+        "estimated_yield_ton": 5.75,
+        "farmer_price_per_kg": 6400,
+        "status": "kritis",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2921, -6.3824],
+                    [108.2934, -6.3823],
+                    [108.2936, -6.3835],
+                    [108.2922, -6.3836],
+                    [108.2921, -6.3824]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38295,
+        "centroid_lng": 108.29283,
+        "created_at": "2026-10-11T08:00:00Z"
+    },
+    {
+        "id": 4,
+        "user_id": 1,
+        "name": "Blok Selatan",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-20",
+        "estimated_harvest_date": "2027-01-22",
+        "area_ha": 1.42,
+        "estimated_yield_ton": 7.1,
+        "farmer_price_per_kg": 6550,
+        "status": "waspada",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2886, -6.3841],
+                    [108.2902, -6.384],
+                    [108.2904, -6.3852],
+                    [108.2888, -6.3853],
+                    [108.2886, -6.3841]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38465,
+        "centroid_lng": 108.2895,
+        "created_at": "2026-10-21T08:00:00Z"
+    },
+    {
+        "id": 5,
+        "user_id": 1,
+        "name": "Sawah Barat",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-22",
+        "estimated_harvest_date": "2027-01-25",
+        "area_ha": 0.76,
+        "estimated_yield_ton": 3.8,
+        "farmer_price_per_kg": 6500,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2865, -6.3822],
+                    [108.2877, -6.3821],
+                    [108.2878, -6.3831],
+                    [108.2866, -6.3832],
+                    [108.2865, -6.3822]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38265,
+        "centroid_lng": 108.28715,
+        "created_at": "2026-10-23T08:00:00Z"
+    },
+    {
+        "id": 6,
+        "user_id": 1,
+        "name": "Blok Utara",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-24",
+        "estimated_harvest_date": "2027-01-28",
+        "area_ha": 1.23,
+        "estimated_yield_ton": 6.15,
+        "farmer_price_per_kg": 6550,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2881, -6.3802],
+                    [108.2896, -6.3801],
+                    [108.2898, -6.3813],
+                    [108.2882, -6.3814],
+                    [108.2881, -6.3802]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38075,
+        "centroid_lng": 108.28893,
+        "created_at": "2026-10-25T08:00:00Z"
+    },
+    {
+        "id": 7,
+        "user_id": 3,
+        "name": "Petak Losarang A1",
+        "region": "Losarang, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-12",
+        "estimated_harvest_date": "2027-01-14",
+        "area_ha": 4.2,
+        "estimated_yield_ton": 23.1,
+        "farmer_price_per_kg": 6600,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.1652, -6.3891],
+                    [108.1674, -6.3889],
+                    [108.1678, -6.3911],
+                    [108.1654, -6.3913],
+                    [108.1652, -6.3891]
+                ]
+            ]
+        },
+        "centroid_lat": -6.3901,
+        "centroid_lng": 108.16645,
+        "created_at": "2026-10-13T08:00:00Z"
+    },
+    {
+        "id": 8,
+        "user_id": 3,
+        "name": "Lahan Jagung Karangampel",
+        "region": "Losarang, Indramayu",
+        "commodity": "Jagung",
+        "planting_date": "2026-10-28",
+        "estimated_harvest_date": "2027-02-04",
+        "area_ha": 3.4,
+        "estimated_yield_ton": 20.4,
+        "farmer_price_per_kg": 5500,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.1684, -6.3915],
+                    [108.1704, -6.3913],
+                    [108.1706, -6.3932],
+                    [108.1685, -6.3933],
+                    [108.1684, -6.3915]
+                ]
+            ]
+        },
+        "centroid_lat": -6.39233,
+        "centroid_lng": 108.16948,
+        "created_at": "2026-10-29T08:00:00Z"
+    },
+    {
+        "id": 9,
+        "user_id": 4,
+        "name": "Kebun Cabai Jatibarang",
+        "region": "Jatibarang, Indramayu",
+        "commodity": "Cabai",
+        "planting_date": "2026-11-01",
+        "estimated_harvest_date": "2027-01-24",
+        "area_ha": 2.1,
+        "estimated_yield_ton": 16.8,
+        "farmer_price_per_kg": 38000,
+        "status": "kritis",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.3185, -6.4712],
+                    [108.3204, -6.471],
+                    [108.3206, -6.4728],
+                    [108.3186, -6.4729],
+                    [108.3185, -6.4712]
+                ]
+            ]
+        },
+        "centroid_lat": -6.47198,
+        "centroid_lng": 108.31953,
+        "created_at": "2026-11-02T08:00:00Z"
+    },
+    {
+        "id": 10,
+        "user_id": 4,
+        "name": "Bawang Merah Sliyeg",
+        "region": "Jatibarang, Indramayu",
+        "commodity": "Bawang Merah",
+        "planting_date": "2026-11-05",
+        "estimated_harvest_date": "2027-01-16",
+        "area_ha": 2.85,
+        "estimated_yield_ton": 27.08,
+        "farmer_price_per_kg": 26500,
+        "status": "waspada",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.3212, -6.4731],
+                    [108.3232, -6.4729],
+                    [108.3234, -6.4748],
+                    [108.3213, -6.4749],
+                    [108.3212, -6.4731]
+                ]
+            ]
+        },
+        "centroid_lat": -6.47393,
+        "centroid_lng": 108.32228,
+        "created_at": "2026-11-06T08:00:00Z"
+    },
+    {
+        "id": 11,
+        "user_id": 5,
+        "name": "Hamparan Cimanuk Timur",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-16",
+        "estimated_harvest_date": "2027-01-15",
+        "area_ha": 5.6,
+        "estimated_yield_ton": 28.0,
+        "farmer_price_per_kg": 6500,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2941, -6.3808],
+                    [108.2966, -6.3806],
+                    [108.2969, -6.3831],
+                    [108.2943, -6.3832],
+                    [108.2941, -6.3808]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38193,
+        "centroid_lng": 108.29548,
+        "created_at": "2026-10-17T08:00:00Z"
+    },
+    {
+        "id": 12,
+        "user_id": 5,
+        "name": "Petak Lelea Selatan",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-20",
+        "estimated_harvest_date": "2027-01-19",
+        "area_ha": 4.9,
+        "estimated_yield_ton": 24.5,
+        "farmer_price_per_kg": 6450,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2845, -6.3845],
+                    [108.2869, -6.3843],
+                    [108.2872, -6.3867],
+                    [108.2847, -6.3868],
+                    [108.2845, -6.3845]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38558,
+        "centroid_lng": 108.28583,
+        "created_at": "2026-10-21T08:00:00Z"
+    },
+    {
+        "id": 13,
+        "user_id": 3,
+        "name": "Pematang Krimun",
+        "region": "Losarang, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-15",
+        "estimated_harvest_date": "2027-01-16",
+        "area_ha": 4.1,
+        "estimated_yield_ton": 20.5,
+        "farmer_price_per_kg": 6500,
+        "status": "waspada",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.1621, -6.3918],
+                    [108.1643, -6.3916],
+                    [108.1646, -6.3937],
+                    [108.1623, -6.3938],
+                    [108.1621, -6.3918]
+                ]
+            ]
+        },
+        "centroid_lat": -6.39273,
+        "centroid_lng": 108.16333,
+        "created_at": "2026-10-16T08:00:00Z"
+    },
+    {
+        "id": 14,
+        "user_id": 4,
+        "name": "Blok Bulak Tengah",
+        "region": "Jatibarang, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-19",
+        "estimated_harvest_date": "2027-01-21",
+        "area_ha": 4.5,
+        "estimated_yield_ton": 22.5,
+        "farmer_price_per_kg": 6500,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.3161, -6.4735],
+                    [108.3183, -6.4733],
+                    [108.3186, -6.4754],
+                    [108.3163, -6.4755],
+                    [108.3161, -6.4735]
+                ]
+            ]
+        },
+        "centroid_lat": -6.47443,
+        "centroid_lng": 108.31733,
+        "created_at": "2026-10-20T08:00:00Z"
+    },
+    {
+        "id": 15,
+        "user_id": 5,
+        "name": "Sawah Sindang Sari",
+        "region": "Lohbener, Indramayu",
+        "commodity": "Padi",
+        "planting_date": "2026-10-25",
+        "estimated_harvest_date": "2027-01-27",
+        "area_ha": 4.49,
+        "estimated_yield_ton": 22.45,
+        "farmer_price_per_kg": 6500,
+        "status": "sehat",
+        "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [108.2908, -6.3842],
+                    [108.2932, -6.384],
+                    [108.2935, -6.3864],
+                    [108.291, -6.3865],
+                    [108.2908, -6.3842]
+                ]
+            ]
+        },
+        "centroid_lat": -6.38528,
+        "centroid_lng": 108.29213,
+        "created_at": "2026-10-26T08:00:00Z"
+    }
+]

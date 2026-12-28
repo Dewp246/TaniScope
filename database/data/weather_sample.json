@@ -1,0 +1,18 @@
+{
+    "field_id": 1,
+    "payload_json": {
+        "latitude": -6.38258,
+        "longitude": 108.28903,
+        "timezone": "Asia/Jakarta",
+        "daily": {
+            "time": ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"],
+            "temperature_2m_max": [30, 28, 29, 31, 32, 30, 28],
+            "temperature_2m_min": [24, 23, 24, 24, 25, 24, 23],
+            "precipitation_sum": [8, 42, 2, 0, 0, 3, 17],
+            "wind_gusts_10m_max": [18, 29, 16, 14, 15, 19, 24]
+        }
+    },
+    "has_warning": true,
+    "warning_message": "Hujan lebat besok (42 mm prakiraan) — periksa drainase dan pematang sawah.",
+    "fetched_at": "2026-12-25T08:00:00+07:00"
+}

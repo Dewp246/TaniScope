@@ -1,4 +1,7 @@
+mod db_ready;
+mod demo_reset;
 mod inspire;
+mod weather_warm;
 
 use laravel::schedule::{self, Schedule};
 

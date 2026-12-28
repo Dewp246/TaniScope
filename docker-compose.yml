@@ -20,6 +20,21 @@ services:
             timeout: 5s
             retries: 3
 
+    scheduler:
+        image: ghcr.io/dewp246/taniscope:latest
+        container_name: taniscope-scheduler
+        restart: unless-stopped
+        labels:
+            - 'com.centurylinklabs.watchtower.enable=true'
+        env_file:
+            - .env
+        environment:
+            APP_ENV: production
+            APP_DEBUG: 'false'
+        command: ['/bin/sh', '-c', 'while true; do /app/taniscope schedule:run; sleep 60; done']
+        depends_on:
+            - taniscope
+
     watchtower:
         image: containrrr/watchtower:latest
         container_name: taniscope-watchtower

@@ -7,6 +7,7 @@ import type { UserInfo } from '../types/taniscope';
 import { getDemoUser, setDemoUser } from '../lib/demoSession';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { MutationToast } from '../components/ui/MutationToast';
+import { PushNotificationMenu } from '../components/ui/PushNotificationMenu';
 import type { useMutationFeedback } from '../lib/inertiaMutationErrors';
 import { MenuToggleIcon, ORGANIC_EASE, TaniMotionProvider } from '../components/ui/MotionPrimitives';
 
@@ -132,8 +133,9 @@ export function AppLayout({ activeNav, user: propUser, children, fullHeight = fa
                             </nav>
                         </div>
 
-                        {/* Right: Account dropdown & Mobile menu button */}
+                        {/* Right: Push bell, Account dropdown & Mobile menu button */}
                         <div className="flex items-center gap-2">
+                            <PushNotificationMenu isAdmin={isAdmin} variant="header" />
                             <div ref={accountRef} className="relative hidden md:block">
                                 <button
                                     type="button"
@@ -263,6 +265,9 @@ export function AppLayout({ activeNav, user: propUser, children, fullHeight = fa
                                         <Home className="h-4 w-4 text-[#5E6452]" aria-hidden="true" />
                                         Beranda publik
                                     </Link>
+                                    <div className="py-1">
+                                        <PushNotificationMenu isAdmin={isAdmin} variant="mobile" />
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={handleLogout}

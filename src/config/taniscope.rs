@@ -22,4 +22,28 @@ pub struct TaniscopeConfig {
 
     #[env("DEMO_ADMIN_PASSWORD", default = "password123")]
     pub demo_admin_password: String,
+
+    #[env("VAPID_PUBLIC_KEY", default = "")]
+    pub vapid_public_key: String,
+
+    #[env("VAPID_PRIVATE_KEY", default = "")]
+    pub vapid_private_key: String,
+
+    #[env("VAPID_SUBJECT", default = "mailto:admin@taniscope.me")]
+    pub vapid_subject: String,
+}
+
+impl TaniscopeConfig {
+    pub fn push_public_key(&self) -> Option<String> {
+        let trimmed = self.vapid_public_key.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    }
+
+    pub fn is_web_push_configured(&self) -> bool {
+        !self.vapid_public_key.trim().is_empty() && !self.vapid_private_key.trim().is_empty()
+    }
 }

@@ -2,6 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::config::taniscope::TaniscopeConfig;
 use crate::models::User;
 
 pub struct HandleInertiaRequests;
@@ -34,11 +35,17 @@ impl inertia::Middleware for HandleInertiaRequests {
             Err(_) => (None, None, None),
         };
 
+        let taniscope_config = laravel::config().section::<TaniscopeConfig>().clone();
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             status => status,
             auth => json!({ "user": user }),
             flash => json!({ "success": success, "error": error }),
+            push => json!({
+                "vapid_public_key": taniscope_config.push_public_key(),
+                "configured": taniscope_config.is_web_push_configured(),
+            }),
         })
     }
 

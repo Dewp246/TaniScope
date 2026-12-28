@@ -162,7 +162,7 @@ export default function Home({ fields: propFields, market_prices: propPrices }: 
 
     return (
         <TaniMotionProvider>
-            <Head title="TaniScope — Dari sawah ke pasar" />
+            <Head title="TaniScope" />
 
             <div className="min-h-screen bg-[#F5EFE3] text-[#232B14]">
                 {/* HERO SECTION */}

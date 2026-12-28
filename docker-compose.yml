@@ -1,8 +1,10 @@
 services:
     taniscope:
-        image: taniscope:latest
+        image: ghcr.io/dewp246/taniscope:latest
         container_name: taniscope
         restart: unless-stopped
+        labels:
+            - 'com.centurylinklabs.watchtower.enable=true'
         ports:
             - '8000:8000'
         env_file:
@@ -17,3 +19,15 @@ services:
             interval: 30s
             timeout: 5s
             retries: 3
+
+    watchtower:
+        image: containrrr/watchtower:latest
+        container_name: taniscope-watchtower
+        restart: unless-stopped
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock
+        environment:
+            DOCKER_API_VERSION: '1.44'
+            WATCHTOWER_LABEL_ENABLE: 'true'
+            WATCHTOWER_CLEANUP: 'true'
+            WATCHTOWER_POLL_INTERVAL: '60'

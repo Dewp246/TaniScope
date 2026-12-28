@@ -1,12 +1,12 @@
 import 'leaflet/dist/leaflet.css';
-import 'leaflet-draw/dist/leaflet.draw.css';
 
 import area from '@turf/area';
 import centroid from '@turf/centroid';
 import type { Feature, Polygon, Position } from 'geojson';
 import L from 'leaflet';
-import { Crosshair, Layers, LocateFixed, MapPin, Minus, Plus, Shapes, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Crosshair, Layers, LocateFixed, MapPin, Maximize2, Minus, Plus, Shapes, Undo2, X } from 'lucide-react';
+import { Component, useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { FieldItem, FieldStatus, ScoutingReportItem, SeverityLevel, TaniMapProps } from '../../types/taniscope';
 
 type BasemapType = 'satellite' | 'osm';
@@ -199,7 +199,59 @@ function localizeDrawTooltips(): void {
     }
 }
 
-export function TaniMap({
+const STATUS_LEGEND: Array<{ status: FieldStatus; label: string; color: string }> = [
+    { status: 'sehat', label: 'Sehat', color: FIELD_COLORS.sehat },
+    { status: 'waspada', label: 'Waspada', color: FIELD_COLORS.waspada },
+    { status: 'kritis', label: 'Kritis', color: FIELD_COLORS.kritis },
+];
+
+interface ErrorBoundaryProps {
+    mode: TaniMapProps['mode'];
+    children: ReactNode;
+}
+
+interface ErrorBoundaryState {
+    hasError: boolean;
+}
+
+class TaniMapErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+    state: ErrorBoundaryState = { hasError: false };
+
+    static getDerivedStateFromError(): ErrorBoundaryState {
+        return { hasError: true };
+    }
+
+    private handleRetry = () => {
+        this.setState({ hasError: false });
+    };
+
+    render() {
+        if (this.state.hasError) {
+            const heightClass = this.props.mode === 'public' ? 'h-[310px] md:h-[424px]' : 'h-full min-h-[420px]';
+            return (
+                <div
+                    role="alert"
+                    className={`flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-[#D8C9A8] bg-[#F5EFE3] p-6 text-center text-[#232B14] ${heightClass}`}
+                >
+                    <p className="text-sm font-semibold">Peta gagal dimuat di perangkat ini.</p>
+                    <p className="max-w-xs text-xs text-[#5E6452]">
+                        Periksa koneksi internet Anda lalu coba muat ulang tampilan peta.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={this.handleRetry}
+                        className="rounded-lg bg-[#5C6F2B] px-4 py-2 text-xs font-semibold text-[#F5EFE3] transition hover:bg-[#4C5D23]"
+                    >
+                        Muat ulang peta
+                    </button>
+                </div>
+            );
+        }
+        return this.props.children;
+    }
+}
+
+function TaniMapCanvas({
     fields,
     scoutingReports = [],
     mode,
@@ -374,7 +426,7 @@ export function TaniMap({
 
         const initDraw = async () => {
             (window as unknown as { L: typeof L }).L = L;
-            await import('leaflet-draw');
+            await Promise.all([import('leaflet-draw'), import('leaflet-draw/dist/leaflet.draw.css')]);
             if (cancelled || mapRef.current !== map) return;
 
             localizeDrawTooltips();
@@ -528,6 +580,7 @@ export function TaniMap({
                     showNotice(`Pin scouting ditempatkan pada ${field.name}.`);
                     return;
                 }
+                draftLayerRef.current?.clearLayers();
                 selectField?.(field);
             });
 
@@ -614,6 +667,25 @@ export function TaniMap({
 
     const handleZoomOut = () => {
         mapRef.current?.zoomOut();
+    };
+
+    const handleFitAllFields = () => {
+        const map = mapRef.current;
+        if (!map || fieldBoundsMapRef.current.size === 0) return;
+
+        const combined = L.latLngBounds([]);
+        fieldBoundsMapRef.current.forEach((bounds) => {
+            if (bounds.isValid()) combined.extend(bounds);
+        });
+        if (!combined.isValid()) return;
+
+        lastFocusedFieldIdRef.current = null;
+        map.fitBounds(combined, {
+            padding: [36, 36],
+            maxZoom: 16,
+            animate: !prefersReducedMotion(),
+            duration: 0.45,
+        });
     };
 
     const handleToggleDraw = () => {
@@ -768,6 +840,17 @@ export function TaniMap({
                     >
                         <Minus className="h-4 w-4" aria-hidden="true" />
                     </button>
+                    <div className="mx-1.5 h-px bg-[#D8C9A8]" />
+                    <button
+                        type="button"
+                        onClick={handleFitAllFields}
+                        disabled={fields.length === 0}
+                        title="Tampilkan semua petak"
+                        aria-label="Tampilkan semua petak"
+                        className="flex h-9 w-9 items-center justify-center text-[#232B14] transition hover:bg-[#ECE5D2] disabled:opacity-45"
+                    >
+                        <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                 </div>
 
                 {/* GPS Lokasi Saya */}
@@ -843,6 +926,26 @@ export function TaniMap({
                 )}
             </div>
 
+            {/* Compact status legend on public Home map (Map.tsx already renders its own legend) */}
+            {mode === 'public' && !notice && (
+                <div
+                    onClick={stopPropagation}
+                    onMouseDown={stopPropagation}
+                    className="pointer-events-auto absolute bottom-3 left-3 z-[1000] inline-flex items-center gap-3 rounded-lg border border-[#D8C9A8] bg-[#F5EFE3]/95 px-3 py-1.5 text-[11px] font-semibold text-[#232B14] shadow-md backdrop-blur-xs"
+                >
+                    {STATUS_LEGEND.map((item) => (
+                        <span key={item.status} className="inline-flex items-center gap-1.5">
+                            <span
+                                className="h-2.5 w-2.5 rounded-full"
+                                style={{ backgroundColor: item.color }}
+                                aria-hidden="true"
+                            />
+                            {item.label}
+                        </span>
+                    ))}
+                </div>
+            )}
+
             {/* Compact notice banner for draw/pin mode and GPS feedback */}
             {notice && (
                 <div
@@ -867,6 +970,14 @@ export function TaniMap({
                 </div>
             )}
         </div>
+    );
+}
+
+export function TaniMap(props: TaniMapProps) {
+    return (
+        <TaniMapErrorBoundary mode={props.mode}>
+            <TaniMapCanvas {...props} />
+        </TaniMapErrorBoundary>
     );
 }
 

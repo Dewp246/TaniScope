@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
     AlertTriangle,
     ArrowLeft,
+    Camera,
     ChevronRight,
     Cloud,
     CloudRain,
@@ -17,6 +18,7 @@ import {
     X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { LeafHealthScanner } from './LeafHealthScanner';
 import { ORGANIC_EASE } from './MotionPrimitives';
 import { StatusIndicator } from './StatusIndicator';
 import {
@@ -148,10 +150,20 @@ export function MapSidePanel({
     onUpdateReportStatus,
 }: MapSidePanelProps) {
     const [manageMenuOpen, setManageMenuOpen] = useState(false);
+    const [scannerOpen, setScannerOpen] = useState(false);
     const reportFormId = useId();
     const [issueType, setIssueType] = useState<IssueType>('genangan');
     const [severity, setSeverity] = useState<SeverityLevel>('sedang');
     const [notes, setNotes] = useState('Air menggenang di dekat saluran irigasi sebelah timur sejak pagi.');
+
+    const handleApplyCvToReport = (payload: { issue_type: IssueType; severity: SeverityLevel; notes: string }) => {
+        setIssueType(payload.issue_type);
+        setSeverity(payload.severity);
+        setNotes(payload.notes);
+        if (view === 'detail') {
+            onStartDropPin();
+        }
+    };
 
     if (view === 'list') {
         return (
@@ -475,6 +487,8 @@ export function MapSidePanel({
                             Pindahkan
                         </button>
                     </div>
+
+                    <LeafHealthScanner compact onApplyToReport={handleApplyCvToReport} />
 
                     <div>
                         <label
@@ -892,6 +906,31 @@ export function MapSidePanel({
                             </div>
                         )}
                     </dl>
+                </section>
+
+                {/* Client-side Computer Vision Leaf Health Scanner */}
+                <section className="border-t border-[#D8C9A8] pt-5">
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[18px] font-semibold text-[#232B14]">Cek kesehatan daun</h3>
+                        <button
+                            type="button"
+                            onClick={() => setScannerOpen((prev) => !prev)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5EBD8] px-3 py-1.5 text-xs font-semibold text-[#405224] transition hover:bg-[#5C6F2B] hover:text-[#F5EFE3]"
+                        >
+                            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                            {scannerOpen ? 'Tutup pemindai' : 'Pindai foto'}
+                        </button>
+                    </div>
+                    {scannerOpen ? (
+                        <div className="mt-3">
+                            <LeafHealthScanner compact onApplyToReport={handleApplyCvToReport} />
+                        </div>
+                    ) : (
+                        <p className="mt-1.5 text-xs leading-relaxed text-charcoal/85">
+                            Unggah atau foto daun padi untuk deteksi cepat klorosis dan bercak penyakit (CV lokal di
+                            browser, tanpa kuota).
+                        </p>
+                    )}
                 </section>
 
                 {/* Laporan lapangan list for this field */}

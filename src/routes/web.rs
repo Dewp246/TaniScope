@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     dashboard, demo_seeds, demo_sessions, field_scouting, field_weather, fields, home, map,
-    market_prices, readiness, registrations, scouting_statuses, sessions,
+    market_prices, push_subscriptions, readiness, registrations, scouting_statuses, sessions,
 };
 
 pub fn routes(route: &mut Router) {
@@ -41,6 +41,17 @@ pub fn routes(route: &mut Router) {
         route.post("/prices", market_prices::store);
         route.put("/prices/{market_price}", market_prices::update);
         route.delete("/prices/{market_price}", market_prices::destroy);
+        route.post("/push/subscribe", push_subscriptions::store);
+        route.delete("/push/subscribe", push_subscriptions::destroy);
+        route
+            .post("/push/test", push_subscriptions::test_push)
+            .middleware(Throttle::per_minute(6));
+        route
+            .post(
+                "/push/broadcast-weather",
+                push_subscriptions::broadcast_weather,
+            )
+            .middleware(Throttle::per_minute(5));
     });
 
     route.fallback(async || laravel::abort(404));

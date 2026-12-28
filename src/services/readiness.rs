@@ -15,6 +15,7 @@ pub const REQUIRED_MIGRATIONS: &[&str] = &[
     "2026_12_25_000003_create_scouting_reports_table",
     "2026_12_25_000004_create_market_prices_table",
     "2026_12_25_000005_create_weather_cache_table",
+    "2026_12_28_000001_create_push_subscriptions_table",
 ];
 
 pub const REQUIRED_TABLES: &[&str] = &[
@@ -24,6 +25,7 @@ pub const REQUIRED_TABLES: &[&str] = &[
     "scouting_reports",
     "market_prices",
     "weather_cache",
+    "push_subscriptions",
 ];
 
 const READINESS_TIMEOUT: Duration = Duration::from_secs(3);
@@ -78,7 +80,8 @@ async fn check_database_readiness_inner() -> laravel::Result<ReadinessReport> {
              EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('fields') AND relkind IN ('r', 'p')) AS has_fields, \
              EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('scouting_reports') AND relkind IN ('r', 'p')) AS has_scouting_reports, \
              EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('market_prices') AND relkind IN ('r', 'p')) AS has_market_prices, \
-             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('weather_cache') AND relkind IN ('r', 'p')) AS has_weather_cache",
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('weather_cache') AND relkind IN ('r', 'p')) AS has_weather_cache, \
+             EXISTS(SELECT 1 FROM pg_class WHERE oid = to_regclass('push_subscriptions') AND relkind IN ('r', 'p')) AS has_push_subscriptions",
         )
         .use_write_connection()
         .select_one()
@@ -94,6 +97,7 @@ async fn check_database_readiness_inner() -> laravel::Result<ReadinessReport> {
         "has_scouting_reports",
         "has_market_prices",
         "has_weather_cache",
+        "has_push_subscriptions",
     ]) {
         if !row.try_get::<bool>(col)? {
             missing_tables.push(table);

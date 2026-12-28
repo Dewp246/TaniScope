@@ -29,7 +29,7 @@ fn required_migrations_matches_database_migrations_directory() {
         .map(|name| (*name).to_string())
         .collect();
 
-    assert_eq!(disk_migrations.len(), 9);
+    assert_eq!(disk_migrations.len(), 10);
     assert_eq!(disk_migrations, expected);
 }
 
@@ -84,7 +84,7 @@ async fn ready_returns_503_without_500_when_migrations_table_is_absent(
     let conn = db::default_connection()?;
     conn.query("DROP TABLE migrations").statement().await?;
     conn.query(
-        "DROP TABLE weather_cache, scouting_reports, fields, market_prices, sessions, users CASCADE",
+        "DROP TABLE push_subscriptions, weather_cache, scouting_reports, fields, market_prices, sessions, users CASCADE",
     )
     .statement()
     .await?;
@@ -96,7 +96,7 @@ async fn ready_returns_503_without_500_when_migrations_table_is_absent(
     assert_eq!(body["status"], "not_ready");
     assert_eq!(body["ready"], false);
     assert_eq!(body["database"], "ok");
-    assert_eq!(body["pending_migrations"], 9);
+    assert_eq!(body["pending_migrations"], 10);
 
     let missing: Vec<String> = body["missing_tables"]
         .as_array()
@@ -150,7 +150,7 @@ async fn ready_returns_503_without_leaking_credentials_when_database_is_unreacha
     assert_eq!(body["status"], "not_ready");
     assert_eq!(body["ready"], false);
     assert_eq!(body["database"], "unreachable");
-    assert_eq!(body["pending_migrations"], 9);
+    assert_eq!(body["pending_migrations"], 10);
 }
 
 #[laravel::test]
